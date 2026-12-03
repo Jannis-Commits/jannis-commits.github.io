@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Wordle</title>
+
+<script>
+/* =========================================================
+   EINSTELLUNGEN – nur hier musst du etwas ändern
+   ========================================================= */
+
+// Die Lösungswörter in der Reihenfolge, in der sie drankommen.
+// Beliebig viele, jedes beliebig lang. Erlaubt: A–Z, Ä, Ö, Ü, ß.
+const WOERTER = [
+  "YOGA",
+  "LIEBE",
+  "FENGSHUI",
+  "STERN",
+  "HERZ",
+  "BUDDHA",
+  "SEELE",
+  "LEBKUCHEN",
+  "ADVENT"
+];
+
+// Rateversuche pro Wort. Sind alle verbraucht, beginnt das Wort von vorne.
+const MAX_VERSUCHE = 6;
+
+// Fenster nach dem letzten gelösten Wort. "\n" macht eine neue Zeile.
+const ABSCHLUSS = {
+  titel: "Geschafft!",
+  text: "Hier steht deine Nachricht."
+};
+
+/* Zum Zurücksetzen des Spielstands die Seite mit "?neu" am Ende öffnen,
+   also wordle.html?neu */
+</script>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@500;700&family=Roboto+Slab:wght@800&display=swap">
+
+<style>
+  :root {
+    color-scheme: light;
+    --papier: #ffffff;
+    --tinte: #121213;
+    --richtig: #6aaa64;
+    --vorhanden: #c9b458;
+    --fehlt: #787c7e;
+    --linie: #d3d6da;
+    --linie-aktiv: #878a8c;
+    --schrift: "Libre Franklin", "Franklin Gothic Medium", "Helvetica Neue", Arial, sans-serif;
+    --schrift-titel: "Roboto Slab", "Zilla Slab", Rockwell, "DejaVu Serif", Georgia, serif;
+    --taste-hoehe: clamp(46px, 7.4vh, 58px);
+    --kopf-hoehe: 50px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: var(--papier);
+    color: var(--tinte);
+    font-family: var(--schrift);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    height: 100vh;
+    height: 100dvh;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .spiel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    max-width: 500px;
+    margin: 0 auto;
+  }
+
+  /* ---------- Kopf ---------- */
+
+  .kopf {
+    flex: none;
+    height: var(--kopf-hoehe);
+    display: grid;
+    place-items: center;
+    border-bottom: 1px solid var(--linie);
+  }
+
+  h1 {
+    font-family: var(--schrift-titel);
+    font-weight: 800;
+    font-size: 30px;
+    line-height: 1;
+    letter-spacing: 0.01em;
+  }
+
+  .fortschritt {
+    flex: none;
+    padding-top: 8px;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    line-height: 20px;
+  }
+
+  /* ---------- Hinweise ---------- */
+
+  .meldungen {
+    position: absolute;
+    z-index: 2;
+    top: calc(var(--kopf-hoehe) + 34px);
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: max-content;
+    max-width: 92%;
+    pointer-events: none;
+  }
+
+  .meldung {
+    background: var(--tinte);
+    color: var(--papier);
+    border-radius: 4px;
+    padding: 13px 16px;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+    transition: opacity 0.3s;
+  }
+
+  .meldung.weg { opacity: 0; }
+
+  /* ---------- Raster ---------- */
+
+  .mitte {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    padding: 10px;
+  }
+
+  .raum {
+    flex: 1;
+    min-width: 0;
+    container-type: size;
+    display: grid;
+    place-items: center;
+  }
+
+  /* Kachelgröße: höchstens 62px, sonst so groß, wie Breite und Höhe es zulassen */
+  .brett {
+    --luecke: clamp(2px, 1.4cqw, 5px);
+    --kachel: min(
+      62px,
+      (100cqw - (var(--spalten) - 1) * var(--luecke)) / var(--spalten),
+      (100cqh - (var(--zeilen) - 1) * var(--luecke)) / var(--zeilen)
+    );
+    display: grid;
+    gap: var(--luecke);
+  }
+
+  .reihe {
+    display: grid;
+    grid-template-columns: repeat(var(--spalten), var(--kachel));
+    grid-auto-rows: var(--kachel);
+    gap: var(--luecke);
+  }
+
+  .kachel {
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border: clamp(1px, var(--kachel) * 0.034, 2px) solid var(--linie);
+    font-size: calc(var(--kachel) * 0.52);
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .kachel[data-status="getippt"] { border-color: var(--linie-aktiv); }
+
+  .kachel[data-status="richtig"],
+  .kachel[data-status="vorhanden"],
+  .kachel[data-status="fehlt"] {
+    border-color: transparent;
+    color: var(--papier);
+  }
+
+  .kachel[data-status="richtig"]   { background: var(--richtig); }
+  .kachel[data-status="vorhanden"] { background: var(--vorhanden); }
+  .kachel[data-status="fehlt"]     { background: var(--fehlt); }
+
+  /* ---------- Tastatur ---------- */
+
+  .tastatur {
+    flex: none;
+    padding: 0 5px 6px;
+  }
+
+  .tastenreihe { display: flex; }
+
+  /* Der Knopf füllt auch die Lücke, sichtbar ist nur die Fläche darin */
+  .taste {
+    flex: 1 1 0;
+    min-width: 0;
+    height: calc(var(--taste-hoehe) + 7px);
+    padding: 3.5px clamp(2px, 0.65vw, 3px);
+    border: 0;
+    background: none;
+    color: var(--tinte);
+    font-family: inherit;
+    cursor: pointer;
+    outline: none;
+  }
+
+  .taste.breit { flex-grow: 1.6; }
+
+  .taste span {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    border-radius: 4px;
+    background: var(--linie);
+    font-size: clamp(14px, 4.6vw, 20px);
+    font-weight: 700;
+    pointer-events: none;
+  }
+
+  .taste.breit span { font-size: clamp(9.5px, 2.8vw, 12px); }
+  .taste svg { width: 24px; height: 24px; max-width: 80%; fill: currentColor; }
+
+  .taste[data-status] span { color: var(--papier); }
+  .taste[data-status="richtig"] span   { background: var(--richtig); }
+  .taste[data-status="vorhanden"] span { background: var(--vorhanden); }
+  .taste[data-status="fehlt"] span     { background: var(--fehlt); }
+
+  .taste:active span { filter: brightness(0.82); }
+  .taste:focus-visible span { outline: 3px solid var(--tinte); outline-offset: 1px; }
+
+  /* ---------- Abschluss und Fehler ---------- */
+
+  dialog {
+    margin: auto;
+    width: min(400px, calc(100% - 32px));
+    max-height: calc(100% - 32px);
+    overflow-y: auto;
+    padding: 32px 24px 24px;
+    border: 1px solid var(--linie);
+    border-radius: 8px;
+    box-shadow: 0 4px 23px rgba(0, 0, 0, 0.2);
+    color: var(--tinte);
+    text-align: center;
+  }
+
+  dialog::backdrop { background: rgba(255, 255, 255, 0.6); }
+
+  dialog h2 {
+    font-family: var(--schrift-titel);
+    font-weight: 800;
+    font-size: 28px;
+    line-height: 1.2;
+    overflow-wrap: break-word;
+  }
+
+  .nachricht {
+    margin-top: 12px;
+    font-size: 18px;
+    line-height: 1.5;
+    white-space: pre-line;
+    overflow-wrap: break-word;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  .bilanz {
+    margin-top: 20px;
+    font-size: 14px;
+    color: var(--fehlt);
+  }
+
+  .neustart {
+    margin-top: 20px;
+    min-height: 48px;
+    padding: 0 32px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--tinte);
+    color: var(--papier);
+    font: 700 16px var(--schrift);
+    cursor: pointer;
+  }
+
+  .neustart:focus-visible { outline: 3px solid var(--tinte); outline-offset: 3px; }
+
+  .fehler {
+    max-width: 340px;
+    text-align: center;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  /* ---------- Anleitung ---------- */
+
+  .kopf { position: relative; }
+
+  .hilfe-knopf {
+    position: absolute;
+    left: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    background: none;
+    color: var(--fehlt);
+    cursor: pointer;
+  }
+
+  .hilfe-knopf svg { width: 26px; height: 26px; fill: currentColor; }
+  .hilfe-knopf:active { color: var(--tinte); }
+  .hilfe-knopf:focus-visible { outline: 3px solid var(--tinte); outline-offset: -6px; border-radius: 8px; }
+
+  .anleitung { text-align: left; }
+  .anleitung h2 { text-align: center; }
+
+  .anleitung .einleitung {
+    margin-top: 12px;
+    font-size: 16px;
+    line-height: 1.45;
+  }
+
+  .beispiel { margin-top: 18px; }
+
+  .beispiel .zeile {
+    --kachel: 36px;
+    display: grid;
+    grid-template-columns: repeat(5, var(--kachel));
+    grid-auto-rows: var(--kachel);
+    gap: 4px;
+  }
+
+  .beispiel p {
+    margin-top: 6px;
+    font-size: 15px;
+    line-height: 1.4;
+  }
+
+  .anleitung .schluss {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid var(--linie);
+    font-size: 15px;
+    line-height: 1.45;
+  }
+
+  .anleitung .neustart { display: block; margin-inline: auto; }
+
+  @media (max-height: 640px) {
+    dialog { padding: 18px 18px 16px; }
+    .anleitung h2 { font-size: 22px; }
+    .anleitung .einleitung { margin-top: 8px; font-size: 14px; }
+    .beispiel { margin-top: 10px; }
+    .beispiel .zeile { --kachel: 30px; }
+    .beispiel p { margin-top: 4px; font-size: 14px; line-height: 1.3; }
+    .anleitung .schluss { margin-top: 10px; padding-top: 8px; font-size: 14px; line-height: 1.35; }
+    .anleitung .neustart { margin-top: 12px; min-height: 44px; }
+  }
+
+  /* ---------- Handy im Querformat ---------- */
+
+  @media (orientation: landscape) and (max-height: 500px) {
+    :root {
+      --taste-hoehe: clamp(28px, 9.5vh, 40px);
+      --kopf-hoehe: 34px;
+    }
+    h1 { font-size: 22px; }
+    .fortschritt {
+      position: absolute;
+      top: 0;
+      right: 10px;
+      padding: 0;
+      line-height: var(--kopf-hoehe);
+    }
+    .meldungen { top: calc(var(--kopf-hoehe) + 8px); }
+    .hilfe-knopf { left: 0; width: var(--kopf-hoehe); height: var(--kopf-hoehe); }
+    .hilfe-knopf svg { width: 22px; height: 22px; }
+    .mitte { padding: 6px; }
+    .tastatur { padding-bottom: 2px; }
+    .taste { height: calc(var(--taste-hoehe) + 4px); padding-block: 2px; }
+  }
+</style>
+</head>
+<body>
+
+<main class="spiel">
+  <header class="kopf">
+    <button type="button" class="hilfe-knopf" id="hilfe-knopf" aria-label="Anleitung">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z"/></svg>
+    </button>
+    <h1>Wordle</h1>
+  </header>
+  <p class="fortschritt" id="fortschritt"></p>
+  <div class="meldungen" id="meldungen" role="status" aria-live="polite"></div>
+  <div class="mitte">
+    <div class="raum" id="raum">
+      <div class="brett" id="brett"></div>
+    </div>
+  </div>
+  <div class="tastatur" id="tastatur" role="group" aria-label="Tastatur"></div>
+</main>
+
+<dialog id="ende" aria-labelledby="ende-titel">
+  <h2 id="ende-titel"></h2>
+  <p class="nachricht" id="ende-text"></p>
+  <p class="bilanz" id="ende-bilanz"></p>
+  <button type="button" class="neustart" id="neustart">Von vorne spielen</button>
+</dialog>
+
+<dialog id="hilfe" class="anleitung" aria-labelledby="hilfe-titel">
+  <h2 id="hilfe-titel">So wird gespielt</h2>
+  <p class="einleitung" id="hilfe-ziel"></p>
+
+  <div class="beispiel">
+    <div class="zeile" role="img" aria-label="Beispiel KERZE, K auf grün">
+      <div class="kachel" data-status="richtig">K</div>
+      <div class="kachel" data-status="getippt">E</div>
+      <div class="kachel" data-status="getippt">R</div>
+      <div class="kachel" data-status="getippt">Z</div>
+      <div class="kachel" data-status="getippt">E</div>
+    </div>
+    <p><b>K</b> ist im Wort und an der richtigen Stelle.</p>
+  </div>
+
+  <div class="beispiel">
+    <div class="zeile" role="img" aria-label="Beispiel TANNE, A auf gelb">
+      <div class="kachel" data-status="getippt">T</div>
+      <div class="kachel" data-status="vorhanden">A</div>
+      <div class="kachel" data-status="getippt">N</div>
+      <div class="kachel" data-status="getippt">N</div>
+      <div class="kachel" data-status="getippt">E</div>
+    </div>
+    <p><b>A</b> ist im Wort, aber an einer anderen Stelle.</p>
+  </div>
+
+  <div class="beispiel">
+    <div class="zeile" role="img" aria-label="Beispiel MONDE, D auf grau">
+      <div class="kachel" data-status="getippt">M</div>
+      <div class="kachel" data-status="getippt">O</div>
+      <div class="kachel" data-status="getippt">N</div>
+      <div class="kachel" data-status="fehlt">D</div>
+      <div class="kachel" data-status="getippt">E</div>
+    </div>
+    <p><b>D</b> kommt nicht im Wort vor.</p>
+  </div>
+
+  <p class="schluss">Gelöst? Dann kommt gleich das nächste Wort. Sind alle Versuche weg, beginnt dasselbe Wort von vorne.</p>
+  <button type="button" class="neustart" id="hilfe-ok">Los geht's</button>
+</dialog>
+
+<script>
+(() => {
+  "use strict";
+
+  const SPEICHER = "wordle-spielstand";
+  const GESEHEN = "wordle-anleitung-gesehen";
+  const TASTENREIHEN = [
+    ["Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "Ü"],
+    ["A", "S", "D", "F", "G", "H", "J", "K", "L", "Ö", "Ä"],
+    ["ENTER", "Y", "X", "C", "V", "B", "N", "M", "ẞ", "LOESCHEN"]
+  ];
+  const LOB = ["Genial!", "Großartig!", "Beeindruckend!", "Super!", "Gut gemacht!"];
+  const BESCHREIBUNG = {
+    richtig: "richtige Stelle",
+    vorhanden: "falsche Stelle",
+    fehlt: "nicht im Wort"
+  };
+  const RANG = { fehlt: 1, vorhanden: 2, richtig: 3 };
+  const WENIG_BEWEGUNG = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  const el = id => document.getElementById(id);
+  const brett = el("brett");
+  const tastatur = el("tastatur");
+  const dialog = el("ende");
+  const warte = ms => new Promise(fertig => setTimeout(fertig, ms));
+
+  /* Großschreibung, bei der ß ein einzelner Buchstabe bleibt */
+  const gross = text => Array.from(String(text).normalize("NFC"))
+    .map(z => (z === "ß" || z === "ẞ") ? "ẞ" : z.toLocaleUpperCase("de-DE"))
+    .join("");
+
+  /* ---------- Einstellungen prüfen ---------- */
+
+  function zeigeFehler(text) {
+    const p = document.createElement("p");
+    p.className = "fehler";
+    p.setAttribute("role", "alert");
+    p.textContent = text;
+    el("raum").replaceChildren(p);
+    tastatur.hidden = true;
+  }
+
+  if (typeof WOERTER === "undefined" || typeof MAX_VERSUCHE === "undefined" || typeof ABSCHLUSS === "undefined") {
+    zeigeFehler("Die Einstellungen konnten nicht gelesen werden. Prüfe oben in der Datei die Kommas, Anführungszeichen und Klammern.");
+    return;
+  }
+  if (!Array.isArray(WOERTER) || WOERTER.length === 0) {
+    zeigeFehler("Die Liste WOERTER ist leer. Trage oben in der Datei mindestens ein Wort ein.");
+    return;
+  }
+  if (!Number.isInteger(MAX_VERSUCHE) || MAX_VERSUCHE < 1) {
+    zeigeFehler("MAX_VERSUCHE muss eine ganze Zahl ab 1 sein.");
+    return;
+  }
+
+  const loesungen = WOERTER.map(wort => gross(String(wort).trim()));
+  const ungueltig = loesungen.findIndex(wort => !/^[A-ZÄÖÜẞ]+$/.test(wort));
+  if (ungueltig !== -1) {
+    zeigeFehler(`Wort ${ungueltig + 1} ("${WOERTER[ungueltig]}") geht nicht. Erlaubt sind nur Buchstaben von A bis Z, Ä, Ö, Ü und ß.`);
+    return;
+  }
+
+  /* ---------- Spielstand ---------- */
+
+  // Kurzer Fingerabdruck der Wortliste: ändert sie sich, beginnt das Spiel neu
+  const signatur = Array.from(loesungen.join("|"))
+    .reduce((h, z) => (Math.imul(h, 31) + z.codePointAt(0)) | 0, 7);
+
+  const neuerStand = () => ({ signatur, wort: 0, versuche: [], gesamt: 0, fertig: false });
+
+  function laden() {
+    try {
+      const adresse = new URL(location.href);
+      if (adresse.searchParams.has("neu")) {
+        localStorage.removeItem(SPEICHER);
+        localStorage.removeItem(GESEHEN);
+        adresse.searchParams.delete("neu");
+        history.replaceState(null, "", adresse);
+      }
+      const s = JSON.parse(localStorage.getItem(SPEICHER));
+      if (s && s.signatur === signatur
+          && Number.isInteger(s.wort) && s.wort >= 0 && s.wort < loesungen.length
+          && Array.isArray(s.versuche)
+          && s.versuche.every(v => typeof v === "string" && v.length === loesungen[s.wort].length)) {
+        return s;
+      }
+    } catch (e) {
+      // Ohne Speicher (z. B. privater Modus) läuft das Spiel trotzdem
+    }
+    return neuerStand();
+  }
+
+  function speichern() {
+    try { localStorage.setItem(SPEICHER, JSON.stringify(stand)); } catch (e) { /* siehe laden() */ }
+  }
+
+  let stand = laden();
+  let eingabe = [];
+  let gesperrt = false;
+
+  const loesung = () => loesungen[stand.wort];
+
+  /* ---------- Auswertung ---------- */
+
+  function bewerte(versuch, ziel) {
+    const v = Array.from(versuch);
+    const z = Array.from(ziel);
+    const ergebnis = v.map(() => "fehlt");
+    const uebrig = {};
+    // Zuerst die Treffer, dann die restlichen Buchstaben höchstens so oft wie noch übrig
+    v.forEach((b, i) => {
+      if (b === z[i]) ergebnis[i] = "richtig";
+      else uebrig[z[i]] = (uebrig[z[i]] || 0) + 1;
+    });
+    v.forEach((b, i) => {
+      if (ergebnis[i] !== "richtig" && uebrig[b] > 0) {
+        ergebnis[i] = "vorhanden";
+        uebrig[b]--;
+      }
+    });
+    return ergebnis;
+  }
+
+  /* ---------- Darstellung ---------- */
+
+  function setzeKachel(kachel, buchstabe, status) {
+    kachel.textContent = buchstabe;
+    if (status) kachel.dataset.status = status;
+    else delete kachel.dataset.status;
+    const zusatz = BESCHREIBUNG[status] ? `, ${BESCHREIBUNG[status]}` : "";
+    kachel.setAttribute("aria-label", buchstabe ? buchstabe + zusatz : "leer");
+  }
+
+  function färbeTasten(versuch, ergebnis) {
+    Array.from(versuch).forEach((b, i) => {
+      const taste = tastatur.querySelector(`[data-taste="${b}"]`);
+      const status = ergebnis[i];
+      if ((RANG[taste.dataset.status] || 0) < RANG[status]) {
+        taste.dataset.status = status;
+        taste.setAttribute("aria-label", `${b}, ${BESCHREIBUNG[status]}`);
+      }
+    });
+  }
+
+  function baueBrett() {
+    const spalten = Array.from(loesung()).length;
+    brett.style.setProperty("--spalten", spalten);
+    brett.style.setProperty("--zeilen", MAX_VERSUCHE);
+    brett.replaceChildren();
+    for (let r = 0; r < MAX_VERSUCHE; r++) {
+      const reihe = document.createElement("div");
+      reihe.className = "reihe";
+      reihe.setAttribute("role", "group");
+      reihe.setAttribute("aria-label", `Versuch ${r + 1}`);
+      for (let s = 0; s < spalten; s++) {
+        const kachel = document.createElement("div");
+        kachel.className = "kachel";
+        kachel.setAttribute("role", "img");
+        setzeKachel(kachel, "");
+        reihe.append(kachel);
+      }
+      brett.append(reihe);
+    }
+
+    tastatur.querySelectorAll("[data-status]").forEach(taste => {
+      delete taste.dataset.status;
+      taste.setAttribute("aria-label", taste.dataset.taste);
+    });
+
+    stand.versuche.forEach((versuch, r) => {
+      const ergebnis = bewerte(versuch, loesung());
+      Array.from(versuch).forEach((b, i) => setzeKachel(brett.children[r].children[i], b, ergebnis[i]));
+      färbeTasten(versuch, ergebnis);
+    });
+
+    eingabe = [];
+    el("fortschritt").textContent = `Wort ${stand.wort + 1} von ${loesungen.length}`;
+  }
+
+  function baueTastatur() {
+    for (const tasten of TASTENREIHEN) {
+      const reihe = document.createElement("div");
+      reihe.className = "tastenreihe";
+      for (const wert of tasten) {
+        const knopf = document.createElement("button");
+        knopf.type = "button";
+        knopf.className = "taste";
+        knopf.dataset.taste = wert;
+        const fläche = document.createElement("span");
+        if (wert === "LOESCHEN") {
+          knopf.classList.add("breit");
+          knopf.setAttribute("aria-label", "Löschen");
+          fläche.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 3H7c-.69 0-1.23.35-1.59.88L0 12l5.41 8.11c.36.53.9.89 1.59.89h15c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H7.07L2.4 12l4.66-7H22v14zm-11.59-2L14 13.41 17.59 17 19 15.59 15.41 12 19 8.41 17.59 7 14 10.59 10.41 7 9 8.41 12.59 12 9 15.59z"/></svg>';
+        } else {
+          if (wert === "ENTER") knopf.classList.add("breit");
+          knopf.setAttribute("aria-label", wert);
+          fläche.textContent = wert === "ẞ" ? "ß" : wert;
+        }
+        knopf.append(fläche);
+        knopf.addEventListener("click", () => drücke(wert));
+        reihe.append(knopf);
+      }
+      tastatur.append(reihe);
+    }
+    // Maus und Finger sollen keinen Fokus setzen, sonst löst Enter die letzte Taste erneut aus
+    tastatur.addEventListener("mousedown", e => e.preventDefault());
+  }
+
+  function melde(text, dauer = 1500) {
+    const m = document.createElement("div");
+    m.className = "meldung";
+    m.textContent = text;
+    el("meldungen").replaceChildren(m);
+    setTimeout(() => m.classList.add("weg"), dauer);
+    setTimeout(() => m.remove(), dauer + 300);
+  }
+
+  function animiere(element, bilder, optionen) {
+    if (!WENIG_BEWEGUNG.matches) element.animate(bilder, optionen);
+  }
+
+  /* ---------- Spielablauf ---------- */
+
+  function drücke(wert) {
+    if (gesperrt || stand.fertig) return;
+    const reihe = brett.children[stand.versuche.length];
+    if (!reihe) return;
+
+    if (wert === "ENTER") {
+      rate(reihe);
+    } else if (wert === "LOESCHEN") {
+      if (!eingabe.length) return;
+      eingabe.pop();
+      setzeKachel(reihe.children[eingabe.length], "");
+    } else if (eingabe.length < reihe.children.length) {
+      const kachel = reihe.children[eingabe.length];
+      eingabe.push(wert);
+      setzeKachel(kachel, wert, "getippt");
+      animiere(kachel, [{ transform: "scale(0.85)" }, { transform: "scale(1.1)" }, { transform: "scale(1)" }], 110);
+    }
+  }
+
+  async function rate(reihe) {
+    const länge = reihe.children.length;
+    if (eingabe.length < länge) {
+      melde("Nicht genug Buchstaben");
+      animiere(reihe, [0, -4, 5, -6, 6, -5, 4, 0].map(x => ({ transform: `translateX(${x}px)` })), 500);
+      return;
+    }
+
+    gesperrt = true;
+    const versuch = eingabe.join("");
+    const ergebnis = bewerte(versuch, loesung());
+    eingabe = [];
+    stand.versuche.push(versuch);
+    stand.gesamt++;
+    speichern();
+
+    // Lange Wörter klappen schneller um, damit niemand warten muss
+    const abstand = WENIG_BEWEGUNG.matches ? 0 : Math.min(280, 1400 / länge);
+    const dauer = WENIG_BEWEGUNG.matches ? 0 : 500;
+    await Promise.all(Array.from(reihe.children, async (kachel, i) => {
+      await warte(i * abstand);
+      animiere(kachel, [
+        { transform: "rotateX(0deg)" },
+        { transform: "rotateX(-90deg)" },
+        { transform: "rotateX(0deg)" }
+      ], dauer);
+      await warte(dauer / 2);
+      setzeKachel(kachel, versuch[i], ergebnis[i]);
+      await warte(dauer / 2);
+    }));
+    färbeTasten(versuch, ergebnis);
+
+    if (versuch === loesung()) {
+      await gelöst(reihe);
+    } else if (stand.versuche.length >= MAX_VERSUCHE) {
+      melde("Game over – nochmal von vorne", 2200);
+      await warte(2500);
+      stand.versuche = [];
+      speichern();
+      baueBrett();
+    }
+    gesperrt = false;
+  }
+
+  async function gelöst(reihe) {
+    const nummer = stand.versuche.length;
+    const knapp = nummer === MAX_VERSUCHE && nummer > 1;
+    melde(knapp ? "Puh, geschafft!" : LOB[Math.min(nummer, LOB.length) - 1], 1800);
+
+    Array.from(reihe.children).forEach((kachel, i) => {
+      animiere(kachel,
+        [0, 0, -30, 5, -15, 0].map(y => ({ transform: `translateY(${y}%)` })),
+        { duration: 900, delay: i * Math.min(90, 600 / reihe.children.length) });
+    });
+    await warte(2300);
+
+    if (stand.wort + 1 < loesungen.length) {
+      weiter();
+      baueBrett();
+    } else {
+      stand.fertig = true;
+      speichern();
+      zeigeEnde();
+    }
+  }
+
+  function weiter() {
+    stand.wort++;
+    stand.versuche = [];
+    speichern();
+  }
+
+  function zeigeEnde() {
+    const wörter = loesungen.length === 1 ? "1 Wort" : `${loesungen.length} Wörter`;
+    const versuche = stand.gesamt === 1 ? "1 Versuch" : `${stand.gesamt} Versuchen`;
+    el("ende-titel").textContent = ABSCHLUSS.titel;
+    el("ende-text").textContent = ABSCHLUSS.text;
+    el("ende-bilanz").textContent = `${wörter} in ${versuche} gelöst`;
+    if (!dialog.open) dialog.showModal();
+  }
+
+  el("neustart").addEventListener("click", () => {
+    stand = neuerStand();
+    speichern();
+    gesperrt = false;
+    baueBrett();
+    dialog.close();
+  });
+
+  // Das Abschlussfenster bleibt offen, bis neu gestartet wird
+  dialog.addEventListener("cancel", e => e.preventDefault());
+  dialog.addEventListener("close", () => { if (stand.fertig) dialog.showModal(); });
+
+  document.addEventListener("keydown", e => {
+    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
+    // Mit Tab angewählte Tasten reagieren selbst auf Enter
+    if (e.key === "Enter" && e.target.closest?.("button")) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (!e.repeat) drücke("ENTER");
+    } else if (e.key === "Backspace") {
+      e.preventDefault();
+      drücke("LOESCHEN");
+    } else if (e.key.length === 1) {
+      const b = gross(e.key);
+      if (/^[A-ZÄÖÜẞ]$/.test(b)) drücke(b);
+    }
+  });
+
+  /* ---------- Anleitung ---------- */
+
+  const hilfe = el("hilfe");
+  const anleitungZeigen = () => {
+    if (hilfe.open || dialog.open) return;
+    hilfe.showModal();
+    hilfe.scrollTop = 0;
+  };
+
+  el("hilfe-ziel").textContent = MAX_VERSUCHE === 1
+    ? "Errate jedes Wort mit einem Versuch. Die Wörter sind unterschiedlich lang."
+    : `Errate jedes Wort in ${MAX_VERSUCHE} Versuchen. Die Wörter sind unterschiedlich lang.`;
+  el("hilfe-knopf").addEventListener("click", anleitungZeigen);
+  el("hilfe-ok").addEventListener("click", () => hilfe.close());
+  hilfe.addEventListener("close", () => {
+    try { localStorage.setItem(GESEHEN, "1"); } catch (e) { /* siehe laden() */ }
+    // Sonst würde Enter die zuletzt angetippte Hilfe-Taste erneut auslösen
+    document.activeElement?.blur?.();
+  });
+
+  // Ermöglicht die Druck-Rückmeldung der Tasten auf iPhones
+  document.addEventListener("touchstart", () => {}, { passive: true });
+
+  /* ---------- Start ---------- */
+
+  baueTastatur();
+
+  // Falls die Seite genau zwischen zwei Runden neu geladen wurde
+  if (!stand.fertig && stand.versuche.at(-1) === loesung()) {
+    if (stand.wort + 1 < loesungen.length) weiter();
+    else stand.fertig = true;
+    speichern();
+  } else if (!stand.fertig && stand.versuche.length >= MAX_VERSUCHE) {
+    stand.versuche = [];
+    speichern();
+  }
+
+  baueBrett();
+  if (stand.fertig) {
+    zeigeEnde();
+  } else {
+    let gesehen = false;
+    try { gesehen = localStorage.getItem(GESEHEN) === "1"; } catch (e) { /* siehe laden() */ }
+    if (!gesehen) anleitungZeigen();
+  }
+})();
+</script>
+</body>
+</html>
