@@ -7,14 +7,633 @@
       "title": "First Steps",
       "description": "print(), comments and reading error messages",
       "lessons": [
-        { "slug": "01-welcome", "title": "Welcome, Adventurer", "type": "reading", "runtime": "any" },
-        { "slug": "02-hello", "title": "Hello, World", "type": "code", "runtime": "any" },
-        { "slug": "03-multiple-prints", "title": "Many Lines", "type": "code", "runtime": "any" },
-        { "slug": "04-comments", "title": "Comments", "type": "code", "runtime": "any" },
-        { "slug": "05-reading-errors", "title": "Reading Error Messages", "type": "code", "runtime": "any" },
-        { "slug": "06-predict-print", "title": "What Will It Print?", "type": "output", "runtime": "any" },
-        { "slug": "07-quiz", "title": "Checkpoint", "type": "quiz", "runtime": "any" },
-        { "slug": "08-boss", "title": "Boss: The Guild Banner", "type": "code", "runtime": "any", "boss": true }
+        {
+          "slug": "01-welcome",
+          "title": "Welcome, Adventurer",
+          "type": "reading",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-hello",
+          "title": "Hello, World",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-multiple-prints",
+          "title": "Many Lines",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-comments",
+          "title": "Comments",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-reading-errors",
+          "title": "Reading Error Messages",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "06-predict-print",
+          "title": "What Will It Print?",
+          "type": "output",
+          "runtime": "any"
+        },
+        {
+          "slug": "07-quiz",
+          "title": "Checkpoint",
+          "type": "quiz",
+          "runtime": "any"
+        },
+        {
+          "slug": "08-boss",
+          "title": "Boss: The Guild Banner",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    },
+    {
+      "id": "02-variables",
+      "title": "Variables & Types",
+      "description": "Store values, name them well and know their types",
+      "lessons": [
+        {
+          "slug": "01-variables",
+          "title": "Naming Things",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-reassign",
+          "title": "Changing Values",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-numbers",
+          "title": "int and float",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-strings-intro",
+          "title": "Text is a String",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-booleans",
+          "title": "True and False",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "06-type",
+          "title": "Asking for the Type",
+          "type": "output",
+          "runtime": "any"
+        },
+        {
+          "slug": "07-conversion",
+          "title": "Converting Types",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "08-naming-rules",
+          "title": "Naming Rules",
+          "type": "quiz",
+          "runtime": "any"
+        },
+        {
+          "slug": "09-boss",
+          "title": "Boss: Character Sheet",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    },
+    {
+      "id": "03-operators",
+      "title": "Math & Operators",
+      "description": "Arithmetic, operator order and comparisons",
+      "lessons": [
+        {
+          "slug": "01-arithmetic",
+          "title": "Arithmetic",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-division",
+          "title": "/ vs // vs %",
+          "type": "output",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-power",
+          "title": "Powers and Order",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-augmented",
+          "title": "+= and Friends",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-comparison",
+          "title": "Comparing Values",
+          "type": "output",
+          "runtime": "any"
+        },
+        {
+          "slug": "06-quiz",
+          "title": "Checkpoint",
+          "type": "quiz",
+          "runtime": "any"
+        },
+        {
+          "slug": "07-boss",
+          "title": "Boss: Gold Calculator",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    },
+    {
+      "id": "04-strings",
+      "title": "Strings",
+      "description": "f-strings, slicing and string methods",
+      "lessons": [
+        {
+          "slug": "01-fstrings",
+          "title": "f-strings",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-concat",
+          "title": "Joining Strings",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-indexing",
+          "title": "Indexing",
+          "type": "output",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-slicing",
+          "title": "Slicing",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-methods",
+          "title": "String Methods",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "06-len-in",
+          "title": "len() and in",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "07-escape",
+          "title": "Escapes and Multiline",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "08-quiz",
+          "title": "Checkpoint",
+          "type": "quiz",
+          "runtime": "any"
+        },
+        {
+          "slug": "09-boss",
+          "title": "Boss: Name Formatter",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    },
+    {
+      "id": "05-conditionals",
+      "title": "Decisions",
+      "description": "if, elif, else and boolean logic",
+      "lessons": [
+        {
+          "slug": "01-if",
+          "title": "if",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-else",
+          "title": "else",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-elif",
+          "title": "elif",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-logic",
+          "title": "and, or, not",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-truthy",
+          "title": "Truthiness",
+          "type": "output",
+          "runtime": "any"
+        },
+        {
+          "slug": "06-nested",
+          "title": "Nested Decisions",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "07-input",
+          "title": "Asking the Player",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "08-quiz",
+          "title": "Checkpoint",
+          "type": "quiz",
+          "runtime": "any"
+        },
+        {
+          "slug": "09-boss",
+          "title": "Boss: The Gatekeeper",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    },
+    {
+      "id": "06-loops",
+      "title": "Loops",
+      "description": "while, for, range and loop control",
+      "lessons": [
+        {
+          "slug": "01-while",
+          "title": "while Loops",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-for-range",
+          "title": "for and range()",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-range-steps",
+          "title": "range() Steps",
+          "type": "output",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-accumulate",
+          "title": "Running Totals",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-break-continue",
+          "title": "break and continue",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "06-loop-strings",
+          "title": "Looping over Strings",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "07-nested-loops",
+          "title": "Nested Loops",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "08-quiz",
+          "title": "Checkpoint",
+          "type": "quiz",
+          "runtime": "any"
+        },
+        {
+          "slug": "09-boss",
+          "title": "Boss: FizzBuzz of Doom",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    },
+    {
+      "id": "07-lists",
+      "title": "Lists & Tuples",
+      "description": "Lists, tuples and comprehensions",
+      "lessons": [
+        {
+          "slug": "01-lists",
+          "title": "Making Lists",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-index-modify",
+          "title": "Index and Modify",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-append-remove",
+          "title": "Adding and Removing",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-loop-lists",
+          "title": "Looping over Lists",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-list-functions",
+          "title": "len, sum, min, max, sorted",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "06-slicing-lists",
+          "title": "Slicing Lists",
+          "type": "output",
+          "runtime": "any"
+        },
+        {
+          "slug": "07-tuples",
+          "title": "Tuples",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "08-comprehensions",
+          "title": "List Comprehensions",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "09-quiz",
+          "title": "Checkpoint",
+          "type": "quiz",
+          "runtime": "any"
+        },
+        {
+          "slug": "10-boss",
+          "title": "Boss: Inventory Manager",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    },
+    {
+      "id": "08-dicts-sets",
+      "title": "Dictionaries & Sets",
+      "description": "Key-value lookups, counting and sets",
+      "lessons": [
+        {
+          "slug": "01-dicts",
+          "title": "Dictionaries",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-dict-update",
+          "title": "Adding and Changing Keys",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-dict-loop",
+          "title": "Looping over Dicts",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-get",
+          "title": "get() and Missing Keys",
+          "type": "output",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-counting",
+          "title": "Counting with Dicts",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "06-sets",
+          "title": "Sets",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "07-quiz",
+          "title": "Checkpoint",
+          "type": "quiz",
+          "runtime": "any"
+        },
+        {
+          "slug": "08-boss",
+          "title": "Boss: Word Frequency Spell",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    },
+    {
+      "id": "09-functions",
+      "title": "Functions",
+      "description": "Parameters, return values, defaults and scope",
+      "lessons": [
+        {
+          "slug": "01-def",
+          "title": "Defining Functions",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-params",
+          "title": "Parameters",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-return",
+          "title": "Return Values",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-defaults",
+          "title": "Default Arguments",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-scope",
+          "title": "Scope",
+          "type": "output",
+          "runtime": "any"
+        },
+        {
+          "slug": "06-multiple-returns",
+          "title": "Returning Several Values",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "07-docstrings",
+          "title": "Docstrings",
+          "type": "reading",
+          "runtime": "any"
+        },
+        {
+          "slug": "08-quiz",
+          "title": "Checkpoint",
+          "type": "quiz",
+          "runtime": "any"
+        },
+        {
+          "slug": "09-boss",
+          "title": "Boss: Damage Calculator",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    },
+    {
+      "id": "10-errors-files",
+      "title": "Errors & Files",
+      "description": "try/except, raising errors and working with files",
+      "lessons": [
+        {
+          "slug": "01-exceptions",
+          "title": "Exceptions",
+          "type": "reading",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-try-except",
+          "title": "try / except",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-raise",
+          "title": "Raising Errors",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-files-write",
+          "title": "Writing Files",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-files-read",
+          "title": "Reading Files",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "06-with",
+          "title": "with Blocks",
+          "type": "output",
+          "runtime": "any"
+        },
+        {
+          "slug": "07-quiz",
+          "title": "Checkpoint",
+          "type": "quiz",
+          "runtime": "any"
+        },
+        {
+          "slug": "08-boss",
+          "title": "Boss: The Save File",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    },
+    {
+      "id": "11-final-quest",
+      "title": "Final Quest",
+      "description": "Put it all together in one program",
+      "lessons": [
+        {
+          "slug": "01-plan",
+          "title": "Planning a Program",
+          "type": "reading",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-data",
+          "title": "The Quest Log Data",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-functions",
+          "title": "Quest Log Functions",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-report",
+          "title": "The Report",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-boss",
+          "title": "Final Boss: Quest Log",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
       ]
     }
   ]

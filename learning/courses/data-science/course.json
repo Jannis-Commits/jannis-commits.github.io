@@ -1,0 +1,44 @@
+{
+  "id": "data-science",
+  "title": "Data Science",
+  "chapters": [
+    {
+      "id": "01-pandas-intro",
+      "title": "pandas & Charts",
+      "description": "DataFrames, selecting, grouping and a first chart",
+      "lessons": [
+        {
+          "slug": "01-dataframes",
+          "title": "Your First DataFrame",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-select",
+          "title": "Selecting and Filtering",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-group",
+          "title": "Grouping and Summaries",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-plot",
+          "title": "Drawing a Chart",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-boss",
+          "title": "Boss: Dragon Sightings Report",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    }
+  ]
+}
