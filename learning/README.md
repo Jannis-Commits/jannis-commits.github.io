@@ -18,6 +18,8 @@ Open <https://jannis-commits.github.io/learning/>. On the iPad you can tap **Sha
 
 Online mode runs almost everything (Python basics, NumPy, pandas, matplotlib, ...). Lessons marked **PC** can be read but need the PC server to run.
 
+The repo root contains an empty `.nojekyll` file. Keep it: without it GitHub Pages runs Jekyll, which turns the lesson `.md` files into HTML and every lesson shows "This path leads nowhere".
+
 ## PC mode
 
 The PC server is one Python file (standard library only). A launcher creates a private virtual environment in `server/.venv`, installs the packages from
