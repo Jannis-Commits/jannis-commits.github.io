@@ -137,7 +137,8 @@ export function renderLesson(el, opts = {}) {
     h('span', { class: 'lockbanner-icon' }, icon('lock')),
     h('div', null,
       h('strong', null, 'This lesson needs the PyQuest PC server. '),
-      'Start it on your PC and open ', h('code', null, 'http://<your-pc>:8765'), '.'));
+      'Start it on your PC and open ', h('code', null, 'http://<your-pc>:8765'), '.',
+      lesson.next ? ' You can skip it for now: the lessons after it stay unlocked.' : null));
 
   const lessonHead = h('header', { class: 'lesson-head' }, crumbs, badges, h('h1', { class: 'lesson-title' }, lesson.title));
   if (lesson.boss) crumbs.after(h('div', { class: 'boss-banner', 'aria-hidden': 'true' }, icon('skull'), 'Chapter boss'));
@@ -146,6 +147,15 @@ export function renderLesson(el, opts = {}) {
     ? h('section', { class: 'taskbox', 'aria-label': 'Your task' },
       h('h2', { class: 'taskbox-title' }, icon('sword'), 'Your task'),
       h('div', { class: 'prose', html: lesson.taskHtml }))
+    : null;
+
+  /* data files (`<lang> file:<name>` fences): read-only, collapsible, they exist in the program's folder when it runs */
+  const fileNames = Object.keys(lesson.files || {});
+  const filesEl = fileNames.length && hasWork
+    ? h('section', { class: 'datafiles', 'aria-label': 'Data files' },
+      fileNames.map((name) => h('details', { class: 'datafile' },
+        h('summary', null, h('span', { class: 'datafile-icon', 'aria-hidden': 'true' }, '\u{1F4C4}'), h('span', { class: 'datafile-name' }, name), h('span', { class: 'datafile-note' }, 'read-only')),
+        h('pre', { class: 'datafile-body', tabindex: '0', 'aria-label': `Contents of ${name}` }, h('code', null, lesson.files[name])))))
     : null;
 
   /* hints */
@@ -225,7 +235,7 @@ export function renderLesson(el, opts = {}) {
   const paneLesson = h('section', { class: 'pane pane-lesson', 'aria-label': 'Lesson' },
     h('div', { class: 'pane-scroll' },
       h('div', { class: 'pane-inner' },
-        lessonHead, needsServer ? lockBanner : null, body, task, quizMount,
+        lessonHead, needsServer ? lockBanner : null, body, task, filesEl, quizMount,
         continueBtn ? h('div', { class: 'continue-row' }, continueBtn) : null,
         hintsEl, solutionEl, hasWork || type === 'quiz' ? oracle : null,
         completeCard, lessonFoot)));

@@ -28,6 +28,7 @@ import os
 import sys
 import time
 import traceback
+import types
 import warnings
 
 USER_FILE = "main.py"
@@ -206,8 +207,20 @@ def _make_input(stdin, out):
     return _input
 
 
+def _close_figures():
+    plt = sys.modules.get("matplotlib.pyplot")
+    if plt is not None:
+        try:
+            plt.close("all")
+        except Exception:
+            pass
+
+
 def _capture_figures():
-    """Return base64 PNGs of all open matplotlib figures and close them."""
+    """Return base64 PNGs of all open matplotlib figures, then close them.
+
+    Called after the tests ran, so ``plt.gcf()`` etc. inside tests still see the learner's figures.
+    """
     plt = sys.modules.get("matplotlib.pyplot")
     figures = []
     if plt is None:
@@ -222,11 +235,35 @@ def _capture_figures():
             except Exception:
                 pass
     finally:
-        try:
-            plt.close("all")
-        except Exception:
-            pass
+        _close_figures()
     return figures
+
+
+def _install_main_module(as_main):
+    """Register the learner's code as a real module in ``sys.modules`` (``__main__``, or ``main``).
+
+    Libraries such as ursina look up ``sys.modules['__main__'].update``; pickle and dataclasses need the
+    module to exist, too. The module's ``__dict__`` IS the learner's globals dict.
+    Returns (module, restore) where restore() puts the previous entry back.
+    """
+    name = "__main__" if as_main else "main"
+    mod = types.ModuleType(name)
+    mod.__file__ = USER_FILE
+    mod.__builtins__ = builtins
+    missing = object()
+    previous = sys.modules.get(name, missing)
+    sys.modules[name] = mod
+
+    def restore():
+        if sys.modules.get(name) is mod:
+            if previous is missing:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = previous
+        elif previous is not missing and name not in sys.modules:
+            sys.modules[name] = previous
+
+    return mod, restore
 
 
 # --------------------------------------------------------------------------- tests
@@ -321,12 +358,10 @@ def _run_tests(tests_src, user_globals, output, results):
 
 # --------------------------------------------------------------------------- main run
 
-def _run_user_code(request, result, emit):
+def _run_user_code(request, result, emit, module):
     code = request.get("code")
     code = "" if code is None else str(code)
     stdin_text = request.get("stdin") or ""
-    as_main = request.get("as_main", True)
-    as_main = True if as_main is None else bool(as_main)
 
     if emit is not None:
         out_sink = lambda t: emit("stdout", t)  # noqa: E731
@@ -349,11 +384,12 @@ def _run_user_code(request, result, emit):
         "modules": set(sys.modules),
     }
     cwd = os.getcwd()
-    user_globals = {}
+    user_globals = module.__dict__
     user_error = None
     _register_source(USER_FILE, code)
     try:
         os.environ.setdefault("MPLBACKEND", "Agg")
+        os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
         _write_files(request.get("files"))
         sys.stdout, sys.stderr = out, err
         sys.stdin = io.StringIO(stdin_text)
@@ -362,12 +398,6 @@ def _run_user_code(request, result, emit):
         if cwd not in sys.path:
             sys.path.insert(0, cwd)
 
-        user_globals = {
-            "__name__": "__main__" if as_main else "main",
-            "__file__": USER_FILE,
-            "__builtins__": builtins,
-            "__doc__": None,
-        }
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", message=".*non-interactive.*")
             try:
@@ -388,8 +418,6 @@ def _run_user_code(request, result, emit):
                         user_error["line"] = frames[-1].lineno
             except BaseException as exc:  # noqa: BLE001
                 user_error = _format_error(exc)
-        # figures must be rendered while matplotlib state is still intact
-        result["figures"] = _capture_figures()
     finally:
         sys.stdout, sys.stderr, sys.stdin = saved["stdout"], saved["stderr"], saved["stdin"]
         builtins.input = saved["input"]
@@ -397,6 +425,8 @@ def _run_user_code(request, result, emit):
         sys.path[:] = saved["path"]
         # forget modules the user imported from cwd (files written for this run)
         for name in set(sys.modules) - saved["modules"]:
+            if sys.modules.get(name) is module:
+                continue  # restored by _execute after the tests
             mod_file = getattr(sys.modules.get(name), "__file__", None)
             try:
                 if mod_file and os.path.abspath(mod_file).startswith(os.path.abspath(cwd) + os.sep):
@@ -412,22 +442,31 @@ def _run_user_code(request, result, emit):
 def _execute(request, result, emit):
     mode = request.get("mode") or "run"
     check = request.get("check") or "none"
+    as_main = request.get("as_main", True)
+    as_main = True if as_main is None else bool(as_main)
 
-    user_globals, user_error = _run_user_code(request, result, emit)
-    result["error"] = user_error
+    module, restore_main = _install_main_module(as_main)
+    try:
+        user_globals, user_error = _run_user_code(request, result, emit, module)
+        result["error"] = user_error
 
-    ok = user_error is None
-    if mode == "check" and ok:
-        if check == "stdout":
-            expected = request.get("expected")
-            if expected is not None:
-                ok = normalize_output(result["stdout"]) == normalize_output(expected)
-        elif check == "tests":
-            tests_src = str(request.get("tests") or "")
-            _run_tests(tests_src, user_globals, result["stdout"], result["tests"])
-            ok = len(result["tests"]) >= 1 and all(t["passed"] for t in result["tests"])
-        # manual / none: like run
-    result["ok"] = bool(ok)
+        ok = user_error is None
+        if mode == "check" and ok:
+            if check == "stdout":
+                expected = request.get("expected")
+                if expected is not None:
+                    ok = normalize_output(result["stdout"]) == normalize_output(expected)
+            elif check == "tests":
+                tests_src = str(request.get("tests") or "")
+                _run_tests(tests_src, user_globals, result["stdout"], result["tests"])
+                ok = len(result["tests"]) >= 1 and all(t["passed"] for t in result["tests"])
+            # manual / none: like run
+        result["ok"] = bool(ok)
+        # figures are rendered after the tests (so tests can inspect plt.gcf()), then closed
+        result["figures"] = _capture_figures()
+    finally:
+        restore_main()
+        _close_figures()
 
 
 def execute(request, emit=None):

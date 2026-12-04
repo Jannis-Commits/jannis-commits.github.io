@@ -23,3 +23,23 @@ Two questions.
 > Lists use square brackets.
 > Tuples use parentheses.
 ```
+
+```quiz
+? What does this program print?
+~~~python
+def shout(word):
+
+    if word:
+        return word.upper() + "!"
+    return "..."
+
+print(shout(""))
+~~~
+- `!`
+* `...`
+- An error
+~~~python
+print("never")
+~~~
+> The empty string is falsy, so the function returns `"..."`.
+```

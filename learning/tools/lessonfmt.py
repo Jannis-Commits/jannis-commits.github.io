@@ -15,6 +15,7 @@ Result of parse_lesson_text():
       "body": str, "task": str,            # Markdown source of the sections (stripped)
       "hints":   [str],                    # Markdown source of each hint bullet
       "starter","solution","tests","expected","stdin","show": str | None,
+      "files":   {name: content},          # from ```<lang> file:<name> fences (content ends with a newline)
       "quizzes": [{"question": str, "options": [str], "answer": int, "explanation": str}],
       "errors":  [str],                    # format problems (never raised)
     }
@@ -28,8 +29,12 @@ Format rules (summary, see docs/ARCHITECTURE.md for the product-level descriptio
   * `## Task` and `## Hints` (exact, case-insensitive) outside fences switch sections. Any other
     `##` heading belongs to the body (it switches back from task/hints to body).
   * Hints are `-`/`*`/`+` bullets; indented/continuation lines belong to the previous bullet.
+  * Data files: a fence whose info string is `<lang> file:<name>` (e.g. ```text file:scores.txt) declares
+    a file for the lesson (not rendered in the text). The content gets a trailing newline.
   * Quiz block: `? question`, `- wrong`, `* correct`, `> explanation`; several questions per block
-    are allowed (every `?` starts a new one).
+    are allowed (every `?` starts a new one). A tilde fence (`~~~python` ... `~~~`) right after a `?` line
+    or after an option adds a multi-line code block (indentation and blank lines kept exactly).
+    The quiz block itself must then be a backtick fence.
 """
 
 import re
@@ -50,6 +55,7 @@ _FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
 _HEADING_RE = re.compile(r"^##[ \t]+(.*?)[ \t]*$")
 _BULLET_RE = re.compile(r"^\s*[-*+][ \t]+(.*)$")
 _COMMENT_RE = re.compile(r"[ \t]+#.*$")
+_QFENCE_RE = re.compile(r"^( *)(~{3,})(.*)$")
 
 
 def normalize_output(text):
@@ -147,7 +153,21 @@ def split_front_matter(text):
 
 # ----------------------------------------------------------------------------- quizzes
 
+def _unindent(line, n):
+    """Remove up to *n* leading spaces (like CommonMark does for the content of an indented fence)."""
+    k = 0
+    while k < n and k < len(line) and line[k] == " ":
+        k += 1
+    return line[k:]
+
+
 def _parse_quiz(content_lines, block_no, errors):
+    """Parse the lines of one ```quiz block.
+
+    A tilde fence (``~~~python`` ... ``~~~``) directly after a `?` question line or after an option
+    attaches a multi-line code block to that question/option. Its content keeps indentation and blank
+    lines exactly; it is appended to the question/option Markdown source as a tilde fence.
+    """
     questions = []
     cur = None
     state = None
@@ -161,19 +181,46 @@ def _parse_quiz(content_lines, block_no, errors):
         if len(q["options"]) < 2:
             errors.append("%s: needs at least 2 options" % where)
         stars = q.pop("_n")
+        q.pop("_fenced")
         if stars != 1:
             errors.append("%s: must have exactly one '*' option (found %d)" % (where, stars))
         q["question"] = q["question"].strip()
         q["explanation"] = "\n".join(q.pop("_exp")).strip()
         questions.append(q)
 
-    for line in content_lines:
+    n = len(content_lines)
+    i = 0
+    while i < n:
+        line = content_lines[i]
+        i += 1
         s = line.lstrip()
+        fm = _QFENCE_RE.match(line)
+        if fm and cur is not None and state in ("q", "opt"):
+            indent, fence, info = len(fm.group(1)), fm.group(2), fm.group(3).strip()
+            j = i
+            closed = False
+            while j < n:
+                t = content_lines[j].strip()
+                if t != "" and set(t) == {"~"} and len(t) >= len(fence):
+                    closed = True
+                    break
+                j += 1
+            if not closed:
+                errors.append("quiz block %d, question %d: unclosed code fence" % (block_no, len(questions) + 1))
+            block = "\n".join([fence + info] + [_unindent(ln, indent) for ln in content_lines[i:j]] + [fence])
+            i = j + 1
+            if state == "q":
+                cur["question"] = block if cur["question"].strip() == "" else cur["question"] + "\n\n" + block
+            else:
+                last = cur["options"][-1]
+                cur["options"][-1] = block if last.strip() == "" else last + "\n\n" + block
+            cur["_fenced"] = True
+            continue
         if s.strip() == "":
             continue
         if re.match(r"^\?(\s+|$)", s):
             finish(cur, len(questions) + 1)
-            cur = {"question": s[1:].strip(), "options": [], "answer": -1, "_exp": [], "_n": 0}
+            cur = {"question": s[1:].strip(), "options": [], "answer": -1, "_exp": [], "_n": 0, "_fenced": False}
             state = "q"
         elif re.match(r"^[-*](\s+|$)", s):
             if cur is None:
@@ -184,6 +231,7 @@ def _parse_quiz(content_lines, block_no, errors):
                 if cur["answer"] == -1:
                     cur["answer"] = len(cur["options"])
             cur["options"].append(s[1:].strip())
+            cur["_fenced"] = False
             state = "opt"
         elif s[0] == ">":
             if cur is None:
@@ -196,9 +244,9 @@ def _parse_quiz(content_lines, block_no, errors):
                 errors.append("quiz block %d: text before question: \"%s\"" % (block_no, s.strip()))
                 continue
             if state == "q":
-                cur["question"] += "\n" + s.strip()
+                cur["question"] += ("\n\n" if cur["_fenced"] else "\n") + s.strip()
             elif state == "opt":
-                cur["options"][-1] += " " + s.strip()
+                cur["options"][-1] += ("\n\n" if cur["_fenced"] else " ") + s.strip()
             else:
                 cur["_exp"].append(s.strip())
     finish(cur, len(questions) + 1)
@@ -234,14 +282,17 @@ def _parse_hints(items):
 # ----------------------------------------------------------------------------- main
 
 def _classify(info):
+    """-> (kind, file_name). kind: a FENCE_KINDS value, "quiz", "file" (`<lang> file:<name>`) or None."""
     words = info.split()
     if not words:
-        return None
+        return None, None
     if words[0] == "quiz":
-        return "quiz"
+        return "quiz", None
     if len(words) >= 2:
-        return FENCE_KINDS.get((words[0], words[1]))
-    return None
+        if words[1].startswith("file:"):
+            return "file", words[1][5:]
+        return FENCE_KINDS.get((words[0], words[1])), None
+    return None, None
 
 
 def parse_lesson_text(text):
@@ -253,6 +304,7 @@ def parse_lesson_text(text):
     section = "body"
     sections = {"body": [], "task": [], "hints": []}
     found = {}
+    files = {}
     quiz_blocks = []
     i = 0
     while i < n:
@@ -272,9 +324,16 @@ def parse_lesson_text(text):
             content = lines[i + 1:j]
             if not closed:
                 errors.append("unclosed code fence starting at body line %d" % (i + 1))
-            kind = _classify(info)
+            kind, fname = _classify(info)
             if kind == "quiz":
                 quiz_blocks.append(content)
+            elif kind == "file":
+                if fname == "":
+                    errors.append("file fence needs a name: \"%s\" (use `<lang> file:<name>`)" % info)
+                elif fname in files:
+                    errors.append("duplicate file \"%s\"" % fname)
+                else:
+                    files[fname] = "\n".join(content) + "\n" if content else ""
             elif kind is not None:
                 if kind in found:
                     errors.append("duplicate fence \"%s\"" % info)
@@ -346,6 +405,7 @@ def parse_lesson_text(text):
         "expected": found.get("expected"),
         "stdin": found.get("stdin"),
         "show": found.get("show"),
+        "files": files,
         "quizzes": quizzes,
         "errors": errors,
     }

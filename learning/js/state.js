@@ -8,6 +8,7 @@
 //   markHint(key), markSolution(key) -> remember that help was used (counts for "No hints needed")
 //   isDone(key), progressMap()  -> { [key]: { done } } for the quest map
 //   setSettings(s)
+//   reloadFromStorage()         -> re-read the save after another tab changed it (keeps drafts typed here)
 //   exportCode() / importCode(text) / resetState()
 //   localDay(date?)             -> "YYYY-MM-DD" in the LOCAL calendar (used for the streak)
 //
@@ -105,6 +106,7 @@ function sanitize(raw) {
 let state = null;
 let storageOk = true;
 let timer = null;
+const dirtyDrafts = new Set();   // draft keys typed here that are not saved yet (they win over another tab's copy)
 
 function readStorage() {
   try { return localStorage.getItem(SAVE_KEY); } catch { storageOk = false; return null; }
@@ -127,6 +129,7 @@ export function getState() {
 export function save() {
   clearTimeout(timer);
   timer = null;
+  dirtyDrafts.clear();
   if (!state) return true;
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(state));
@@ -137,6 +140,22 @@ export function save() {
     return false;
   }
 }
+/**
+ * Another tab saved: re-read the save and update the live state object IN PLACE (references stay valid).
+ * Drafts typed here that are not saved yet are kept. Never writes to storage by itself.
+ */
+export function reloadFromStorage() {
+  const live = getState();
+  const text = readStorage();
+  let fresh = null;
+  if (text) { try { fresh = sanitize(migrate(JSON.parse(text))); } catch (e) { console.warn('[PyQuest] the other tab saved something unreadable, keeping this tab\'s progress', e); return live; } }
+  if (!fresh) fresh = newState();
+  for (const key of dirtyDrafts) if (typeof live.code[key] === 'string') fresh.code[key] = live.code[key];
+  for (const k of Object.keys(live)) delete live[k];
+  Object.assign(live, fresh);
+  return live;
+}
+
 export const isStorageWorking = () => storageOk;
 
 export function scheduleSave(ms = 500) {
@@ -160,6 +179,7 @@ export function getDraft(key) {
 /** Drafts are debounced; everything else saves immediately. */
 export function setDraft(key, code) {
   getState().code[key] = code;
+  dirtyDrafts.add(key);
   scheduleSave();
 }
 

@@ -392,6 +392,95 @@ class TestCheckOther(unittest.TestCase):
         self.assertTrue(run("print(1)", check="stdout", expected="nope")["ok"])
 
 
+class TestMainModule(unittest.TestCase):
+    """The learner's code runs as a real module registered in sys.modules."""
+
+    PROBE = (
+        "import sys\n"
+        "m = sys.modules[__name__]\n"
+        "print(m.__name__, m.__dict__ is globals(), m.__file__)\n"
+        "x = 5\n"
+        "print(m.x)\n"
+    )
+
+    def test_main_module_is_learner_module(self):
+        before = sys.modules.get("__main__")
+        r = run(self.PROBE)
+        self.assertTrue(r["ok"], r["error"])
+        self.assertEqual(r["stdout"], "__main__ True main.py\n5\n")
+        self.assertIs(sys.modules.get("__main__"), before)  # restored afterwards
+
+    def test_main_module_when_not_as_main(self):
+        self.assertNotIn("main", sys.modules)
+        r = run(self.PROBE, as_main=False)
+        self.assertTrue(r["ok"], r["error"])
+        self.assertEqual(r["stdout"], "main True main.py\n5\n")
+        self.assertNotIn("main", sys.modules)
+
+    def test_main_module_restored_after_error(self):
+        before = sys.modules.get("__main__")
+        run("raise RuntimeError('x')")
+        self.assertIs(sys.modules.get("__main__"), before)
+
+    def test_library_style_lookup_of_main_attributes(self):
+        # what ursina does: sys.modules['__main__'].update / .input
+        code = ("import sys\n"
+                "def update():\n    return 'upd'\n"
+                "print(getattr(sys.modules['__main__'], 'update')())\n")
+        r = run(code)
+        self.assertEqual(r["stdout"], "upd\n")
+
+    def test_pickle_and_dataclass_work(self):
+        code = ("import pickle\nfrom dataclasses import dataclass\n"
+                "@dataclass\nclass P:\n    x: int\n"
+                "print(pickle.loads(pickle.dumps(P(3))))\n")
+        r = run(code)
+        self.assertTrue(r["ok"], r["error"])
+        self.assertEqual(r["stdout"], "P(x=3)\n")
+
+    def test_tests_still_see_learner_globals_and_module(self):
+        tests = ("import sys\n"
+                 "def test_globals():\n    assert score == 7\n"
+                 "def test_module():\n    assert sys.modules['__main__'].score == 7\n")
+        r = check("score = 7\n", check="tests", tests=tests)
+        self.assertTrue(r["ok"], r["tests"])
+
+    def test_tests_see_module_when_not_as_main(self):
+        tests = ("import sys\n"
+                 "def test_module():\n    assert sys.modules['main'].score == 7\n")
+        r = check("score = 7\n", check="tests", tests=tests, as_main=False)
+        self.assertTrue(r["ok"], r["tests"])
+        self.assertNotIn("main", sys.modules)
+
+
+class TestPygameBanner(unittest.TestCase):
+    def test_banner_env_var_set_by_harness(self):
+        # In a clean subprocess (CLI, like the server): the var is not set by the parent, the harness sets it.
+        with tempfile.TemporaryDirectory() as d:
+            rq, rs = os.path.join(d, "request.json"), os.path.join(d, "result.json")
+            with open(rq, "w") as fh:
+                json.dump({"mode": "run", "code": "import os\nprint(os.environ.get('PYGAME_HIDE_SUPPORT_PROMPT'))"}, fh)
+            env = {k: v for k, v in os.environ.items() if k != "PYGAME_HIDE_SUPPORT_PROMPT"}
+            p = subprocess.run([sys.executable, HARNESS_PATH, rq, rs], cwd=d, env=env,
+                               capture_output=True, text=True, timeout=60)
+            self.assertEqual(p.stdout, "1\n", p.stderr)
+
+    def test_banner_env_var_not_overridden(self):
+        with tempfile.TemporaryDirectory() as d:
+            rq, rs = os.path.join(d, "request.json"), os.path.join(d, "result.json")
+            with open(rq, "w") as fh:
+                json.dump({"mode": "run", "code": "import os\nprint(os.environ.get('PYGAME_HIDE_SUPPORT_PROMPT'))"}, fh)
+            env = dict(os.environ, PYGAME_HIDE_SUPPORT_PROMPT="0")
+            p = subprocess.run([sys.executable, HARNESS_PATH, rq, rs], cwd=d, env=env,
+                               capture_output=True, text=True, timeout=60)
+            self.assertEqual(p.stdout, "0\n", p.stderr)
+
+    def test_server_passes_banner_env_var(self):
+        with open(os.path.join(HERE, "..", "server", "pyquest_server.py"), encoding="utf-8") as fh:
+            src = fh.read()
+        self.assertIn('env["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"', src)
+
+
 class TestMatplotlib(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -418,6 +507,41 @@ class TestMatplotlib(unittest.TestCase):
         r2 = run("import matplotlib.pyplot as plt\nprint(len(plt.get_fignums()))")
         self.assertEqual(r2["stdout"], "0\n")
         self.assertEqual(r2["figures"], [])
+
+    def test_tests_can_read_gcf(self):
+        if not self.have:
+            self.skipTest("matplotlib not installed")
+        code = ("import matplotlib.pyplot as plt\n"
+                "plt.plot([1, 2, 3])\nplt.title('Scores')\nplt.xlabel('day')\n")
+        tests = ("import matplotlib.pyplot as plt\n"
+                 "def test_axes():\n"
+                 "    ax = plt.gcf().axes\n"
+                 "    assert len(ax) == 1, 'expected one axes'\n"
+                 "    assert ax[0].get_title() == 'Scores'\n"
+                 "    assert len(ax[0].lines) == 1\n")
+        r = check(code, check="tests", tests=tests)
+        self.assertTrue(r["ok"], r["tests"])
+        # figures are captured after the tests, then closed
+        self.assertEqual(len(r["figures"]), 1)
+        import matplotlib.pyplot as plt
+        self.assertEqual(plt.get_fignums(), [])
+
+    def test_failing_test_still_returns_figures(self):
+        if not self.have:
+            self.skipTest("matplotlib not installed")
+        r = check("import matplotlib.pyplot as plt\nplt.plot([1])\n", check="tests",
+                  tests="def test_x():\n    assert False, 'nope'\n")
+        self.assertFalse(r["ok"])
+        self.assertEqual(len(r["figures"]), 1)
+
+    def test_figures_closed_after_user_error(self):
+        if not self.have:
+            self.skipTest("matplotlib not installed")
+        r = run("import matplotlib.pyplot as plt\nplt.plot([1])\n1/0\n")
+        self.assertEqual(r["error"]["type"], "ZeroDivisionError")
+        self.assertEqual(len(r["figures"]), 1)
+        import matplotlib.pyplot as plt
+        self.assertEqual(plt.get_fignums(), [])
 
     def test_backend_default_agg(self):
         if not self.have:

@@ -255,7 +255,8 @@ export function renderTopbar(el, { stats, mode = 'pyodide', modeInfo = null, act
       h('span', { class: 'hud-level-text' },
         h('span', { class: 'hud-title' }, s.title),
         h('span', { class: 'hud-xp' }, progressBar({ value: s.xpInLevel, max: s.xpForLevel, cls: 'bar-xp bar-sm', label: 'Experience to next level' }),
-          h('span', { class: 'hud-xp-num' }, `${s.xpInLevel} / ${s.xpForLevel} XP`))));
+          h('span', { class: 'hud-xp-num' }, `${s.xpInLevel} / ${s.xpForLevel} XP`))),
+      h('span', { class: 'hud-xp-compact', title: `${s.xpInLevel} of ${s.xpForLevel} XP to the next level` }, `${s.xpInLevel}/${s.xpForLevel}`));
     const streak = (s.streak && s.streak.current) || 0;
     const lit = s.streak ? (s.streak.activeToday !== false && streak > 0) : false;
     clear(flameSlot).append(flame({ active: lit, size: 26 }), h('span', { class: 'hud-streak-num' }, String(streak)));

@@ -186,6 +186,7 @@ class Run:
         env["PYTHONIOENCODING"] = "utf-8"
         env["PYTHONUTF8"] = "1"
         env["MPLBACKEND"] = "Agg"
+        env["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"   # no "pygame 2.x ... Hello from the pygame community" banner
         if self.mode == "check" and self.gui:
             env["SDL_VIDEODRIVER"] = "dummy"
             env["SDL_AUDIODRIVER"] = "dummy"

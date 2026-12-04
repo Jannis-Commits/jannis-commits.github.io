@@ -6,6 +6,7 @@ const LETTERS = 'ABCDEFGH';
 
 function looksLikeCode(text) {
   let t = String(text).trim();
+  if (t.includes('\n')) return false; // an option with a code block renders as blocks, not as one code line
   if (/^`[^`]+`$/.test(t)) return true; // the whole option is inline code
   t = t.replace(/`/g, '');
   if (/^(None|True|False)$/.test(t)) return true;

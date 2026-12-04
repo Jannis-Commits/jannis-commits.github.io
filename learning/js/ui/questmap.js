@@ -29,9 +29,15 @@ function xFor(i, total, isBoss) {
   return 50 + 28 * Math.sin(i * 1.18 + 0.25);
 }
 
-function lessonState(lesson, idx, currentIdxInFlat, flatIdx, progress) {
+/**
+ * done | current | pc | locked
+ * `pc` = a PC-only lesson while the learner is online (Pyodide): it cannot run here, so it never blocks the
+ * lessons after it. It stays uncompleted but can be opened (read) as long as nothing before it blocks.
+ */
+function lessonState(lesson, currentIdxInFlat, flatIdx, progress, skippable, blockIdx) {
   if (progress[lesson.key] && progress[lesson.key].done) return 'done';
   if (flatIdx === currentIdxInFlat) return 'current';
+  if (skippable(lesson) && (blockIdx < 0 || flatIdx < blockIdx)) return 'pc';
   return 'locked';
 }
 
@@ -39,17 +45,22 @@ function lessonState(lesson, idx, currentIdxInFlat, flatIdx, progress) {
  * renderQuestMap(el, { course, progress, currentKey, mode, onOpenLesson(key) })
  * course: { id, title, tagline?, icon?, accent?, status?, chapters: [{ id, title, description, lessons: [{ key, slug, title, type, runtime, boss }] }] }
  * progress: { [lessonKey]: { done: true } }
+ * mode 'pyodide': `runtime: pc` lessons are "PC only" nodes that never block the lessons after them.
  */
 export function renderQuestMap(el, { course, progress = {}, currentKey = null, mode = 'pyodide', onOpenLesson } = {}) {
   clear(el);
   el.classList.add('questmap-view');
   const chapters = course.chapters || [];
   const flat = chapters.flatMap((c) => c.lessons.map((l) => ({ ...l, chapterId: c.id })));
-  const doneCount = flat.filter((l) => progress[l.key] && progress[l.key].done).length;
+  const isDone = (l) => !!(progress[l.key] && progress[l.key].done);
+  // Online (Pyodide) a `runtime: pc` lesson cannot run, so it is skipped for unlocking purposes.
+  const skippable = (l) => mode === 'pyodide' && l.runtime === 'pc';
+  const doneCount = flat.filter(isDone).length;
+  const blockIdx = flat.findIndex((l) => !isDone(l) && !skippable(l)); // first lesson that really blocks the way
   let curIdx = currentKey ? flat.findIndex((l) => l.key === currentKey) : -1;
-  if (curIdx < 0) curIdx = flat.findIndex((l) => !(progress[l.key] && progress[l.key].done));
-  const allDone = curIdx < 0;
-  const current = allDone ? null : flat[curIdx];
+  if (curIdx < 0) curIdx = blockIdx;
+  const allDone = flat.every(isDone);
+  const current = curIdx < 0 ? null : flat[curIdx];
   const pcCount = mode === 'pyodide' ? flat.filter((l) => l.runtime === 'pc').length : 0;
 
   const accent = course.accent || '#f6c453';
@@ -64,9 +75,11 @@ export function renderQuestMap(el, { course, progress = {}, currentKey = null, m
       progressBar({ value: doneCount, max: flat.length || 1, cls: 'bar-course', label: 'Course progress' }),
       h('span', { class: 'map-count' }, `${doneCount} of ${flat.length} lessons`),
       current ? h('button', { class: 'btn btn-gold', type: 'button', onClick: () => onOpenLesson && onOpenLesson(current.key) },
-        icon('play'), h('span', { class: 'btn-label' }, doneCount ? 'Continue quest' : 'Begin quest')) : h('span', { class: 'chip chip-done' }, icon('trophy'), course.status === 'stub' || course.status === 'soon' ? 'Regions cleared' : 'Quest complete')),
+        icon('play'), h('span', { class: 'btn-label' }, doneCount ? 'Continue quest' : 'Begin quest')) : h('span', { class: 'chip chip-done' }, allDone ? icon('trophy') : icon('monitor'),
+        allDone ? (course.status === 'stub' || course.status === 'soon' ? 'Regions cleared' : 'Quest complete')
+          : doneCount ? 'Online lessons cleared' : 'Needs the PC server')),
     pcCount ? h('p', { class: 'map-note' }, platformBadge('pc', { short: true }),
-      `${pcCount} lesson${pcCount === 1 ? '' : 's'} here run only with the PyQuest PC server. You can still read them.`) : null);
+      `${pcCount} lesson${pcCount === 1 ? '' : 's'} here run only with the PyQuest PC server. Online you can read ${pcCount === 1 ? 'it' : 'them'} and skip ahead; the lessons after stay unlocked.`) : null);
   el.append(head);
 
   const map = h('div', { class: 'map' });
@@ -75,9 +88,9 @@ export function renderQuestMap(el, { course, progress = {}, currentKey = null, m
   chapters.forEach((ch, ci) => {
     const theme = REGIONS[ci % REGIONS.length];
     const n = ch.lessons.length;
-    const states = ch.lessons.map((l, i) => lessonState({ ...l }, i, curIdx, flatIdx + i, progress));
+    const states = ch.lessons.map((l, i) => lessonState(l, curIdx, flatIdx + i, progress, skippable, blockIdx));
     const chDone = states.filter((s) => s === 'done').length;
-    const regionState = chDone === n ? 'cleared' : states.includes('current') ? 'current' : 'locked';
+    const regionState = chDone === n ? 'cleared' : states.includes('current') || states.includes('pc') ? 'current' : 'locked';
 
     const H = PAD * 2 + (n - 1) * ROW;
     const pts = ch.lessons.map((l, i) => ({ x: xFor(i, n, l.boss), y: PAD + i * ROW }));
@@ -89,7 +102,7 @@ export function renderQuestMap(el, { course, progress = {}, currentKey = null, m
     reach = Math.max(0, Math.min(n - 1, reach));
     const walked = pts.slice(0, reach + 1).map((p, i) => (i === 0 ? `M ${p.x} ${p.y}` : seg(pts[i - 1], p))).join(' ');
 
-    const trail = h('div', { class: 'trail', style: { height: H + 'px' } });
+    const trail = h('div', { class: `trail${states[0] === 'current' ? ' has-pip-top' : ''}`, style: { height: H + 'px' } });
     trail.insertAdjacentHTML('beforeend',
       `<svg class="trail-svg" viewBox="0 0 100 ${H}" preserveAspectRatio="none" aria-hidden="true">
         <path class="trail-base" d="${full}" vector-effect="non-scaling-stroke"/>
@@ -103,16 +116,18 @@ export function renderQuestMap(el, { course, progress = {}, currentKey = null, m
       const side = boss ? 'below' : p.x >= 50 ? 'left' : 'right';
       let ic;
       if (st === 'locked') ic = 'lock';
+      else if (st === 'pc') ic = 'monitor';
       else if (st === 'done') ic = boss ? 'crown' : 'check';
       else ic = boss ? 'skull' : lessonTypeIcon(l.type);
-      const pcLocked = l.runtime === 'pc' && mode === 'pyodide';
+      const pcLocked = skippable(l);
       const label = h('span', { class: 'node-label' },
         h('span', { class: 'node-name' }, l.title),
-        h('span', { class: 'node-meta' }, boss ? 'Boss' : lessonTypeLabel(l.type), pcLocked ? h('span', { class: 'node-pc', title: 'Needs the PC server' }, icon('monitor')) : null));
+        h('span', { class: 'node-meta' }, boss ? 'Boss' : lessonTypeLabel(l.type),
+          pcLocked ? h('span', { class: 'node-pc', title: 'Needs the PC server. Online you can skip it.' }, icon('monitor'), 'PC only') : null));
       const node = h('button', {
-        class: `node is-${st}${boss ? ' is-boss' : ''} side-${side}${pcLocked ? ' is-pc' : ''}`, type: 'button',
+        class: `node is-${st === 'pc' ? 'pc-skip' : st}${boss ? ' is-boss' : ''} side-${side}${pcLocked ? ' is-pc' : ''}`, type: 'button',
         style: { left: p.x + '%', top: p.y + 'px' },
-        'aria-label': `${l.title}. ${boss ? 'Boss. ' : ''}${st === 'done' ? 'Completed' : st === 'current' ? 'Up next' : 'Locked'}`,
+        'aria-label': `${l.title}. ${boss ? 'Boss. ' : ''}${pcLocked && st !== 'done' ? 'PC only. ' : ''}${st === 'done' ? 'Completed' : st === 'current' ? 'Up next' : st === 'pc' ? 'Skippable online' : 'Locked'}`,
         'aria-current': st === 'current' ? 'step' : null,
         onClick: () => {
           if (st === 'locked') {

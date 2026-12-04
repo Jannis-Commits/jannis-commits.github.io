@@ -60,6 +60,8 @@ const topbarEl = document.getElementById('topbar');
 const viewEl = document.getElementById('view');
 const appEl = document.getElementById('app');
 let topbar = null;
+let router = null;
+let lessonCtx = null;   // the open lesson: { key, wasDone, busy() }, for the cross-tab sync below
 
 function refreshTopbar() {
   const s = currentStats();
@@ -111,7 +113,7 @@ async function homeRoute() {
     const course = courseCache.get(c.id);
     const flat = course ? flatLessons(course) : [];
     const done = flat.filter((l) => progress[l.key] && progress[l.key].done).length;
-    const next = flat.find((l) => !(progress[l.key] && progress[l.key].done));
+    const next = flat.find((l) => !(progress[l.key] && progress[l.key].done) && canRun(l)); // PC-only lessons are skipped online
     progressByCourse[c.id] = { done, total: flat.length, nextTitle: next && done ? next.title : null };
     // A course whose course.json is missing is shown as "Coming soon".
     return missingCourses.has(c.id) ? { ...c, status: 'soon' } : c;
@@ -140,6 +142,7 @@ async function courseRoute({ courseId }) {
 function buildRequest(lesson, code, stdin, isCheck) {
   const req = { mode: isCheck ? 'check' : 'run', code, stdin: stdin || '', check: lesson.check, tests: lesson.tests, expected: lesson.expected };
   if (lesson.gui) { req.gui = true; req.as_main = !isCheck; }
+  if (lesson.files && Object.keys(lesson.files).length) req.files = lesson.files;   // `<lang> file:<name>` fences
   return req;
 }
 
@@ -156,8 +159,9 @@ async function lessonRoute({ courseId, chapterId, slug }) {
   const flat = flatLessons(course);
   const idx = flat.findIndex((l) => l.key === key);
   if (idx < 0) return notFound('That lesson is not on the map.');
-  // Lessons unlock in order: every earlier lesson of the course must be done.
-  const blocker = flat.slice(0, idx).find((l) => !store.isDone(l.key));
+  // Lessons unlock in order: every earlier lesson of the course must be done. Online (Pyodide), PC-only lessons
+  // cannot run, so they are skipped here: they never block the lessons after them (canRun is true in PC mode).
+  const blocker = flat.slice(0, idx).find((l) => !store.isDone(l.key) && canRun(l));
   if (blocker && !store.isDone(key)) {
     toast(`Finish "${blocker.title}" first.`, { kind: 'info', icon: 'lock' });
     navigate(hrefs.course(courseId));
@@ -177,6 +181,7 @@ async function lessonRoute({ courseId, chapterId, slug }) {
   let active = null;      // the running execute() handle
   let completing = false;
   let alive = true;
+  lessonCtx = { key, wasDone: store.isDone(key), busy: () => !!active || completing };
 
   async function complete() {
     if (completing || store.isDone(key)) return;
@@ -240,6 +245,7 @@ async function lessonRoute({ courseId, chapterId, slug }) {
 
   return () => {
     alive = false;
+    lessonCtx = null;
     if (active) active.stop();
     store.save();
     ctl.destroy();
@@ -278,7 +284,33 @@ async function profileRoute() {
 await initRuntime();
 try { await loadKnownCourses(); } catch (e) { console.warn('[PyQuest] could not preload courses', e); }
 refreshTopbar();
-startRouter({ home: homeRoute, course: courseRoute, lesson: lessonRoute, profile: profileRoute, notFound: () => notFound(), error: onError });
+router = startRouter({ home: homeRoute, course: courseRoute, lesson: lessonRoute, profile: profileRoute, notFound: () => notFound(), error: onError });
+
+/* ------------------------------------------------------- two tabs: keep in sync */
+
+// Another tab saved progress (storage events only fire in the OTHER tabs). Reload it so this tab never overwrites
+// newer progress with its stale copy, then refresh the top bar and the current view. A draft that is being typed
+// here is kept (state.reloadFromStorage merges it), and an open lesson is only re-rendered when it was just
+// completed elsewhere (never while code is running; the re-render restores the draft).
+let syncing = Promise.resolve();
+window.addEventListener('storage', (e) => {
+  if (e.storageArea && e.storageArea !== window.localStorage) return;
+  if (e.key !== null && e.key !== store.SAVE_KEY) return;
+  syncing = syncing.then(syncFromOtherTab).catch((err) => console.warn('[PyQuest] sync failed', err));
+});
+
+async function syncFromOtherTab() {
+  store.reloadFromStorage();   // keeps drafts that are still being typed here
+  await loadKnownCourses();
+  refreshTopbar();
+  const route = appEl.dataset.route;
+  if (route === 'lesson') {
+    const cur = lessonCtx;
+    if (cur && !cur.wasDone && store.isDone(cur.key) && !cur.busy()) router.refresh();
+  } else if (route === 'home' || route === 'course' || route === 'profile') {
+    router.refresh();
+  }
+}
 
 // Dev hooks for poking at things from the console.
 window.__pq = { toast, celebrateLevelUp, celebrateAchievement, store, mode: getMode() };

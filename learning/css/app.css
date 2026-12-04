@@ -68,6 +68,7 @@ code, kbd, pre, samp { font-family: var(--font-mono); }
 .hud-level-text { display: grid; gap: 3px; min-width: 150px; }
 .hud-title { font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; line-height: 1; color: var(--text); }
 .hud-xp { display: grid; gap: 2px; }
+.hud-xp-compact { display: none; font-size: 0.8rem; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hud-xp-num { font-size: 0.75rem; color: var(--text-3); font-variant-numeric: tabular-nums; line-height: 1; }
 .hud-streak { display: flex; align-items: center; gap: 4px; text-decoration: none; min-height: var(--tap); padding: 0 8px; border-radius: 12px; }
 .hud-streak-num { font-family: var(--font-display); font-weight: 800; font-size: 1.5rem; color: var(--text-3); }
@@ -267,6 +268,8 @@ code, kbd, pre, samp { font-family: var(--font-mono); }
 .region.is-cleared .region-no::after { content: " - cleared"; color: var(--emerald); }
 
 .trail { position: relative; margin-top: 6px; }
+/* the mascot stands above the current stop: when that is the first stop it must not overlap the region card */
+.trail.has-pip-top { margin-top: 56px; }
 .trail-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .trail-base { fill: none; stroke: #3a3070; stroke-width: 5; stroke-dasharray: 1 13; stroke-linecap: round; }
 .trail-walked { fill: none; stroke: var(--region); stroke-width: 6; stroke-linecap: round; filter: drop-shadow(0 0 6px var(--region)); }
@@ -307,7 +310,11 @@ code, kbd, pre, samp { font-family: var(--font-mono); }
 .side-below .node-meta { justify-content: center; }
 .node-name { font-weight: 700; line-height: 1.15; font-size: var(--fs-base); }
 .node-meta { display: flex; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--text-3); }
-.node-pc { display: inline-grid; color: var(--arcane); }
+.node-pc { display: inline-flex; align-items: center; gap: 4px; color: var(--arcane); font-weight: 700; }
+.node-pc .icon { width: 1.1em; height: 1.1em; }
+.node.is-pc-skip .node-disc, .node.is-pc.is-locked .node-disc { border-style: dashed; }
+.node.is-pc-skip .node-disc { background: var(--ink-800); border-color: var(--arcane); color: var(--arcane); }
+.node.is-pc-skip .node-name { color: var(--text-2); }
 .node.is-locked .node-name { color: var(--text-3); }
 .node.is-current .node-name { color: var(--gold-hi); }
 .node.is-boss .node-name { font-family: var(--font-display); font-size: 1.2rem; }
@@ -394,8 +401,17 @@ code, kbd, pre, samp { font-family: var(--font-mono); }
 .oracle-text strong { color: var(--text); font-size: var(--fs-base); }
 .btn-oracle { grid-column: 1 / -1; justify-self: start; margin-top: 8px; --edge: #1a1540; background: linear-gradient(135deg, #4a3d9c, #2d2663); color: var(--rune-hi); opacity: 1; }
 .btn-oracle:disabled { opacity: 0.8; cursor: not-allowed; }
-.soon-tag { margin-left: 4px; padding: 3px 8px; border-radius: 99px; font-size: 0.72rem; background: rgba(246, 196, 83, 0.18); color: var(--gold-hi); }
+.soon-tag { margin-left: 4px; padding: 3px 8px; border-radius: 99px; font-size: 0.8rem; line-height: 1.2; background: rgba(246, 196, 83, 0.18); color: var(--gold-hi); }
 
+.datafiles { display: grid; gap: 8px; margin-top: 14px; }
+.datafile { border: 1px solid var(--line-hi); border-radius: 12px; background: var(--ink-850); overflow: hidden; }
+.datafile summary { display: flex; align-items: center; gap: 8px; min-height: var(--tap); padding: 0 14px; cursor: pointer; font-weight: 700; color: var(--text-2); list-style: none; }
+.datafile summary::-webkit-details-marker { display: none; }
+.datafile summary::after { content: "Show"; margin-left: auto; font-size: var(--fs-xs); font-weight: 600; color: var(--text-3); }
+.datafile[open] summary::after { content: "Hide"; }
+.datafile-name { font-family: var(--font-mono); font-size: 0.92rem; color: var(--text); }
+.datafile-note { font-size: var(--fs-xs); font-weight: 600; color: var(--text-3); }
+.datafile-body { margin: 0; padding: 10px 14px 12px; border-top: 1px solid var(--line); max-height: 220px; overflow: auto; font-family: var(--font-mono); font-size: 0.9rem; line-height: 1.5; color: var(--text); white-space: pre; background: var(--ink-900); }
 .continue-row { display: flex; }
 .complete-card { display: flex; align-items: center; gap: 16px; padding: 16px 18px; border-radius: 18px; border: 1px solid rgba(63, 220, 154, 0.55); background: linear-gradient(135deg, rgba(63, 220, 154, 0.16), rgba(63, 220, 154, 0.04)); box-shadow: 0 0 30px rgba(63, 220, 154, 0.15); flex-wrap: wrap; animation: pop-in 0.45s var(--ease-spring); }
 .complete-text { flex: 1 1 160px; }
@@ -537,6 +553,11 @@ code, kbd, pre, samp { font-family: var(--font-mono); }
 .quiz-opt.is-code .quiz-opt-text { font-family: var(--font-mono); font-size: 0.95rem; }
 .quiz-opt-text code { font-family: var(--font-mono); font-size: 0.88em; padding: 0.08em 0.4em; border-radius: 6px; background: var(--ink-700); color: var(--gold-hi); }
 .quiz-opt.is-code .quiz-opt-text code { font-size: 1em; padding: 0; background: none; color: inherit; }
+.quiz-qtext .code-block, .quiz-opt-text .code-block { margin: 10px 0 4px; text-align: left; }
+.quiz-opt-text { min-width: 0; }
+.quiz-opt-text .code-block { font-size: 0.88rem; overflow-x: auto; }
+.quiz-opt-text p { margin: 0; }
+.quiz-opt-text > :first-child { margin-top: 0; }
 .quiz-letter { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; background: var(--ink-600); font-weight: 800; font-size: var(--fs-sm); color: var(--text-2); }
 .quiz-mark { display: inline-grid; width: 24px; height: 24px; }
 .quiz-opt.is-correct { border-color: var(--emerald); background: rgba(63, 220, 154, 0.12); color: #d6ffeb; opacity: 1; }
@@ -651,6 +672,13 @@ code, kbd, pre, samp { font-family: var(--font-mono); }
 .toast-xp .toast-icon { background: var(--gold); color: var(--text-inverse); }
 .toast-success .toast-icon { background: var(--emerald); color: #05281a; }
 .toast-error .toast-icon { background: var(--crimson); color: #3a0716; }
+/* Tabbed / narrow layouts: the lesson fills the screen (quiz options, buttons), so toasts go top-center below the header. */
+@media (max-width: 899px), (max-width: 1100px) and (orientation: portrait) {
+  .toasts { bottom: auto; top: calc(var(--topbar-h) + var(--safe-t) + 10px); }
+  .toast { transform: translateY(-14px) scale(0.96); }
+  .toast.is-out { transform: translateY(-8px); }
+  .toast.is-in { transform: none; }
+}
 
 .overlay { position: fixed; inset: 0; z-index: 150; display: grid; place-items: center; padding: 20px; background: rgba(5, 3, 15, 0.74); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); animation: fade-in 0.18s ease-out; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
@@ -690,8 +718,6 @@ code, kbd, pre, samp { font-family: var(--font-mono); }
   .topnav-link { padding: 0 10px; }
   .topnav-link span:last-child { display: none; }
   .hud { gap: 8px; }
-  .hud-level-text { min-width: 0; }
-  .hud-xp, .hud-title { display: none; }
   .mode-label { display: none; }
   .mode-chip { padding: 0 10px; min-height: 40px; }
   .page { padding: 20px 16px 80px; }
@@ -706,8 +732,16 @@ code, kbd, pre, samp { font-family: var(--font-mono); }
   .region-head { grid-template-columns: 1fr; }
   .region-prog { justify-items: start; }
 }
-@media (min-width: 900px) and (max-width: 1100px) {
-  .hud-xp, .hud-title { display: none; }
+/* Narrow top bar: the title and the XP bar give way to a compact "45/100" readout next to the emblem. */
+@media (max-width: 1100px) {
+  .hud-level-text { display: none; }
+  .hud-xp-compact { display: inline; }
+}
+@media (max-width: 899px) {
+  .hud-level { gap: 6px; }
+}
+@media (max-width: 379px) {
+  .hud-xp-compact { display: none; }   /* really no room next to the nav, mode chip and streak */
 }
 @media (max-width: 520px) {
   .node-label { max-width: 150px; }

@@ -172,6 +172,34 @@ class MutationTests(unittest.TestCase):
                                                                        'name = input("Name: ")\nprint("Hello, " + name + "!")\n```\n\n```python solution', 1))
         self.assertIn("starter already passes", self.all_errors(self.validate()))
 
+    def test_data_files_are_passed_to_the_harness(self):
+        # the solution reads scores.txt, which only exists through the `file:` fence
+        def add_file(t):
+            t = t.replace('print("Hello, World!")', 'print(open("greeting.txt").read().strip())')
+            return t.replace("```text expected", "```text file:greeting.txt\nHello, World!\n```\n\n```text expected")
+        self.edit("fixture/01-basics/01-hello.md", add_file)
+        rep = self.validate()
+        self.assertFalse(rep.failed, self.all_errors(rep))
+        # without the file fence the solution fails with FileNotFoundError
+        self.edit("fixture/01-basics/01-hello.md", lambda t: t.replace("```text file:greeting.txt\nHello, World!\n```\n\n", ""))
+        errs = self.all_errors(self.validate())
+        self.assertIn("FileNotFoundError", errs)
+
+    def test_bad_data_file_name(self):
+        self.edit("fixture/01-basics/01-hello.md",
+                  lambda t: t.replace("```text expected", "```text file:../evil.txt\nx\n```\n\n```text expected"))
+        self.assertIn("not a plain relative path", self.all_errors(self.validate()))
+
+    def test_quiz_with_code_block_validates(self):
+        self.edit("fixture/01-basics/05-quiz.md",
+                  lambda t: t.replace("? What does print() return?\n", "? What does this print?\n~~~python\nfor i in range(2):\n\n    print(i)\n~~~\n", 1))
+        rep = self.validate()
+        self.assertFalse(rep.failed, self.all_errors(rep))
+
+    def test_unclosed_quiz_code_fence(self):
+        self.edit("fixture/01-basics/05-quiz.md", lambda t: t.replace("? What does print() return?\n", "? What?\n~~~python\nx = 1\n", 1))
+        self.assertIn("unclosed code fence", self.all_errors(self.validate()))
+
     def test_course_filter(self):
         rep = vc.validate(self.root, course="fixture", timeout=60)
         self.assertEqual(len(rep.lessons), 8)

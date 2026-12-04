@@ -26,29 +26,25 @@ f.close()
 
 Each line you read is a **string**, even if it looks like a number. Convert it with `int()` before doing math.
 
-If the file does not exist, `open()` raises a `FileNotFoundError`. A program only sees the files that are in its working folder. Each run starts with a fresh, empty folder, so the starter below first **writes** the score scroll for you. Your job is the reading part.
+If the file does not exist, `open()` raises a `FileNotFoundError`. A program only sees the files that are in its working folder. For this lesson the file `scores.txt` is already waiting in that folder (open the "scores.txt" panel under the task to see what is inside), so your job is just the reading part.
 
 ## Task
 
-The starter writes a file `scores.txt` with one score per line. Below that code, read the file and add up all the scores into a variable `total`. Then print `Total: ` followed by the total, like `Total: 60`.
+The file `scores.txt` is in your working folder, with one score per line. Read it and add up all the scores into a variable `total`. Then print `Total: ` followed by the total, like `Total: 60`.
+
+```text file:scores.txt
+10
+20
+30
+```
 
 ```python starter
-# The scroll of scores (this part is done for you)
-f = open("scores.txt", "w")
-f.write("10\n20\n30\n")
-f.close()
-
-# Now read scores.txt, add up the numbers and print the total
+# Read scores.txt, add up the numbers and print the total
 total = 0
 ```
 
 ```python solution
-# The scroll of scores (this part is done for you)
-f = open("scores.txt", "w")
-f.write("10\n20\n30\n")
-f.close()
-
-# Now read scores.txt, add up the numbers and print the total
+# Read scores.txt, add up the numbers and print the total
 total = 0
 f = open("scores.txt")
 for line in f:

@@ -13,6 +13,7 @@ Checks
     (unless check is manual/none); `output` lessons: running `show` must print `expected`
   * catalog courses with status stub/soon and no course.json yet are only a warning (app shows "Coming soon");
     status full requires a course.json
+  * `<lang> file:<name>` data fences are passed to the harness (`files`) for every run
   * lessons that need modules which are not installed (e.g. pygame for runtime: pc) are SKIPPED
 Exit code: 0 = everything passed (skips allowed), 1 = at least one failure.
 """
@@ -219,6 +220,12 @@ def check_lesson_structure(res, parsed, entry, chapter_id, lesson_path):
     if t == "code" and check == "tests" and parsed["tests"] is not None \
             and not re.search(r"^def test_\w+", parsed["tests"], re.M):
         res.errors.append("tests fence defines no test_* function")
+    for fname in parsed.get("files", {}):
+        norm = fname.replace("\\", "/")
+        if norm.startswith("/") or re.match(r"^[A-Za-z]:", norm) or ".." in norm.split("/") or not re.match(r"^[\w.\- /]+$", norm):
+            res.errors.append("data file name %r is not a plain relative path" % fname)
+    if t in ("quiz", "reading") and parsed.get("files"):
+        res.warnings.append("%s lesson has file fences that will be ignored" % t)
     if t == "code" and not parsed["task"]:
         res.warnings.append("no '## Task' section")
     if t == "code" and not parsed["hints"]:
@@ -234,6 +241,7 @@ def check_lesson_execution(res, parsed, timeout, run=run_harness):
     t, check, gui = lesson["type"], lesson["check"], lesson["gui"]
     runtime = lesson["runtime"]
     stdin = parsed["stdin"] or ""
+    files = parsed.get("files") or {}
 
     if t == "code":
         sources = [parsed["solution"], parsed["starter"], parsed["tests"]]
@@ -247,8 +255,13 @@ def check_lesson_execution(res, parsed, timeout, run=run_harness):
         res.skip_reason = "needs module(s) not installed here: %s (%s)" % (", ".join(miss), kind)
         return
 
+    def with_files(req):
+        if files:
+            req["files"] = dict(files)
+        return req
+
     if t == "output":
-        r = run({"mode": "run", "code": parsed["show"], "stdin": stdin}, timeout)
+        r = run(with_files({"mode": "run", "code": parsed["show"], "stdin": stdin}), timeout)
         if r.get("error"):
             res.errors.append("`show` code failed: " + describe_failure(r))
         elif lessonfmt.normalize_output(r["stdout"]) != lessonfmt.normalize_output(parsed["expected"]):
@@ -257,7 +270,7 @@ def check_lesson_execution(res, parsed, timeout, run=run_harness):
         else:
             res.notes.append("show -> expected: ok")
         if parsed["solution"] is not None:
-            r = run({"mode": "run", "code": parsed["solution"], "stdin": stdin}, timeout)
+            r = run(with_files({"mode": "run", "code": parsed["solution"], "stdin": stdin}), timeout)
             if r.get("error"):
                 res.errors.append("`solution` code failed: " + describe_failure(r))
         return
@@ -265,6 +278,8 @@ def check_lesson_execution(res, parsed, timeout, run=run_harness):
     # code lessons
     base = {"check": check, "tests": parsed["tests"], "expected": parsed["expected"],
             "stdin": stdin, "as_main": not gui}
+    if files:
+        base["files"] = dict(files)
     if check in ("tests", "stdout"):
         if parsed["solution"] is not None:
             r = run(dict(base, mode="check", code=parsed["solution"]), timeout)

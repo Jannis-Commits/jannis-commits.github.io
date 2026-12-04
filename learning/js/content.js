@@ -117,6 +117,7 @@ const FENCE_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const HEADING_RE = /^##[ \t]+(.*?)[ \t]*$/;
 const BULLET_RE = /^\s*[-*+][ \t]+(.*)$/;
 const COMMENT_RE = /[ \t]+#.*$/;
+const QFENCE_RE = /^( *)(~{3,})(.*)$/;
 const FENCE_KINDS = {
   "python starter": "starter", "python solution": "solution", "python tests": "tests", "python show": "show",
   "text expected": "expected", "text stdin": "stdin",
@@ -191,6 +192,15 @@ function splitFrontMatter(text) {
   return { meta, body: lines.slice(end + 1).join("\n"), errors };
 }
 
+/** Remove up to n leading spaces (like CommonMark does for the content of an indented fence). */
+function unindent(line, n) {
+  let k = 0;
+  while (k < n && k < line.length && line[k] === " ") k++;
+  return line.slice(k);
+}
+
+// A tilde fence (~~~python ... ~~~) right after a `?` line or after an option adds a multi-line code block
+// (indentation and blank lines kept exactly); it is appended to the question/option Markdown as a tilde fence.
 function parseQuiz(contentLines, blockNo, errors) {
   const questions = [];
   let cur = null;
@@ -209,12 +219,37 @@ function parseQuiz(contentLines, blockNo, errors) {
       explanation: q._exp.join("\n").trim(),
     });
   };
-  for (const line of contentLines) {
+  const n = contentLines.length;
+  let i = 0;
+  while (i < n) {
+    const line = contentLines[i];
+    i++;
     const s = line.trimStart();
+    const fm = QFENCE_RE.exec(line);
+    if (fm && cur !== null && (state === "q" || state === "opt")) {
+      const indent = fm[1].length, fence = fm[2], info = fm[3].trim();
+      let j = i;
+      let closed = false;
+      while (j < n) {
+        const t = contentLines[j].trim();
+        if (t !== "" && t.length >= fence.length && [...t].every((c) => c === "~")) { closed = true; break; }
+        j++;
+      }
+      if (!closed) errors.push(`quiz block ${blockNo}, question ${questions.length + 1}: unclosed code fence`);
+      const block = [fence + info, ...contentLines.slice(i, j).map((ln) => unindent(ln, indent)), fence].join("\n");
+      i = j + 1;
+      if (state === "q") cur.question = cur.question.trim() === "" ? block : cur.question + "\n\n" + block;
+      else {
+        const last = cur.options[cur.options.length - 1];
+        cur.options[cur.options.length - 1] = last.trim() === "" ? block : last + "\n\n" + block;
+      }
+      cur._fenced = true;
+      continue;
+    }
     if (s.trim() === "") continue;
     if (/^\?(\s+|$)/.test(s)) {
       finish(cur, questions.length + 1);
-      cur = { question: s.slice(1).trim(), options: [], answer: -1, _exp: [], _n: 0 };
+      cur = { question: s.slice(1).trim(), options: [], answer: -1, _exp: [], _n: 0, _fenced: false };
       state = "q";
     } else if (/^[-*](\s+|$)/.test(s)) {
       if (cur === null) { errors.push(`quiz block ${blockNo}: option before question`); continue; }
@@ -223,6 +258,7 @@ function parseQuiz(contentLines, blockNo, errors) {
         if (cur.answer === -1) cur.answer = cur.options.length;
       }
       cur.options.push(s.slice(1).trim());
+      cur._fenced = false;
       state = "opt";
     } else if (s[0] === ">") {
       if (cur === null) { errors.push(`quiz block ${blockNo}: explanation before question`); continue; }
@@ -230,8 +266,8 @@ function parseQuiz(contentLines, blockNo, errors) {
       state = "exp";
     } else {
       if (cur === null) { errors.push(`quiz block ${blockNo}: text before question: "${s.trim()}"`); continue; }
-      if (state === "q") cur.question += "\n" + s.trim();
-      else if (state === "opt") cur.options[cur.options.length - 1] += " " + s.trim();
+      if (state === "q") cur.question += (cur._fenced ? "\n\n" : "\n") + s.trim();
+      else if (state === "opt") cur.options[cur.options.length - 1] += (cur._fenced ? "\n\n" : " ") + s.trim();
       else cur._exp.push(s.trim());
     }
   }
@@ -259,12 +295,16 @@ function parseHints(items) {
   return hints.map((c) => c.join("\n").trim()).filter((h) => h !== "");
 }
 
+/** -> [kind, fileName]. kind: a FENCE_KINDS value, "quiz", "file" (`<lang> file:<name>`) or null. */
 function classify(info) {
   const words = info.split(/\s+/).filter(Boolean);
-  if (!words.length) return null;
-  if (words[0] === "quiz") return "quiz";
-  if (words.length >= 2) return FENCE_KINDS[`${words[0]} ${words[1]}`] ?? null;
-  return null;
+  if (!words.length) return [null, null];
+  if (words[0] === "quiz") return ["quiz", null];
+  if (words.length >= 2) {
+    if (words[1].startsWith("file:")) return ["file", words[1].slice(5)];
+    return [FENCE_KINDS[`${words[0]} ${words[1]}`] ?? null, null];
+  }
+  return [null, null];
 }
 
 /** Pure raw parser (no DOM, no fetch). Returns the same structure as tools/lessonfmt.parse_lesson_text. */
@@ -281,6 +321,7 @@ export function parseLessonText(text) {
   let section = "body";
   const sections = { body: [], task: [], hints: [] };
   const found = {};
+  const files = {};
   const quizBlocks = [];
   let i = 0;
   while (i < n) {
@@ -298,9 +339,13 @@ export function parseLessonText(text) {
       }
       const content = lines.slice(i + 1, j);
       if (!closed) errors.push(`unclosed code fence starting at body line ${i + 1}`);
-      const kind = classify(info);
+      const [kind, fname] = classify(info);
       if (kind === "quiz") {
         quizBlocks.push(content);
+      } else if (kind === "file") {
+        if (fname === "") errors.push(`file fence needs a name: "${info}" (use \`<lang> file:<name>\`)`);
+        else if (Object.prototype.hasOwnProperty.call(files, fname)) errors.push(`duplicate file "${fname}"`);
+        else files[fname] = content.length ? content.join("\n") + "\n" : "";
       } else if (kind !== null) {
         if (Object.prototype.hasOwnProperty.call(found, kind)) errors.push(`duplicate fence "${info}"`);
         else found[kind] = content.join("\n");
@@ -364,6 +409,7 @@ export function parseLessonText(text) {
     expected: get("expected"),
     stdin: get("stdin"),
     show: get("show"),
+    files,
     quizzes,
     errors,
   };
@@ -403,10 +449,12 @@ export async function loadLesson(courseId, chapterId, slug) {
     solutionHtml: p.solution == null ? null : highlightPythonHtml(p.solution),
     starter: p.starter, solution: p.solution, tests: p.tests,
     expected: p.expected, stdin: p.stdin, show: p.show,
+    files: p.files,
     quizzes: p.quizzes.map((q) => ({
       questionHtml: renderMarkdown(q.question),
       options: q.options,
-      optionsHtml: q.options.map(renderInline),
+      // an option with a code block (a tilde fence) is rendered as blocks, plain options as inline HTML
+      optionsHtml: q.options.map((o) => (o.includes("\n") ? renderMarkdown(o) : renderInline(o))),
       answer: q.answer,
       explanationHtml: renderMarkdown(q.explanation),
     })),

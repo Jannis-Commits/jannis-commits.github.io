@@ -130,6 +130,7 @@ Special fences (extracted, **not** rendered in the text):
 | `text stdin` | code | lines fed to `input()` |
 | `python show` | output | read-only code whose output the learner predicts |
 | `quiz` | quiz | one question per block, format below |
+| `<lang> file:<name>` | code, output | a data file (e.g. ```` ```text file:scores.txt ````): written into the program's working folder before every Run/Submit. Becomes `files: {name: content}` (the content ends with a newline). Not rendered in the text; the lesson view shows it as a read-only, collapsible "scores.txt" panel under the task. The name must be a plain relative path (no `..`); a duplicate name is a format error. |
 
 Sections: text before `## Task` = lesson body. `## Task` = task box. `## Hints` = bullet list, revealed one at a time. Any other `##` heading belongs to the body.
 
@@ -144,6 +145,22 @@ Quiz block:
 ```
 ````
 `?` question line (Markdown allowed), `-` wrong option, `*` correct option (exactly one), `>` explanation line(s). A quiz lesson may have several blocks, and all must be answered correctly.
+
+**Multi-line code in a quiz.** Right after a `?` question line, or after an option, a **tilde fence** (`~~~python` ... `~~~`) adds a code block. The content keeps its indentation and blank lines exactly (up to the fence's own indentation is removed). The quiz block itself must use backticks, so the tildes do not close it. The fence is appended to the question/option Markdown, so it renders as a highlighted code block in `questionHtml` (and in `optionsHtml`, which is then rendered as blocks instead of inline HTML). Text after the fence continues in a new paragraph. After a `>` explanation line a tilde fence is just text.
+````
+```quiz
+? What does this print?
+~~~python
+def f(x):
+
+    return x * 2
+print(f(2))
+~~~
+- `2`
+* `4`
+> `f(2)` returns `4`.
+```
+````
 
 Lesson types:
 - **code**: editor + Run + Submit. Submit = harness `check`.
@@ -162,6 +179,7 @@ Lesson types:
   bodyHtml, taskHtml, hintsHtml: [String],
   solutionHtml,                                       // syntax-highlighted solution (HTML) or null
   starter, solution, tests, expected, stdin, show,   // strings or null
+  files: { [name]: content },                         // `<lang> file:<name>` fences ({} when none)
   quizzes: [{ questionHtml, options: [String], optionsHtml: [String], answer: Number, explanationHtml }],
   prev: {key, title} | null, next: {key, title} | null
 }
@@ -189,7 +207,7 @@ Request:
   "expected": null,         // expected stdout
   "stdin": "",              // fed to input(), line by line
   "as_main": true,          // false → user code runs with __name__ = "main" (gui lessons in check mode)
-  "files": {}               // optional extra files {name: content} written into cwd before running
+  "files": {}               // optional extra files {name: content} written into cwd before running (main.js sends lesson.files)
 }
 ```
 
@@ -206,13 +224,13 @@ Result:
 }
 ```
 Rules:
-- The user code is compiled with filename `main.py` and run in a fresh globals dict. `sys.stdin` is replaced by `io.StringIO(stdin)`. `input()` echoes the consumed line to stdout, like a terminal.
+- The user code is compiled with filename `main.py` and run in a fresh globals dict, which is the `__dict__` of a real module (`types.ModuleType`) named `__main__` (`main` when `as_main` is false, `__file__ = "main.py"`). That module is put into `sys.modules` for the whole run (user code AND tests) and the previous entry is restored afterwards, so libraries that look up `sys.modules['__main__'].update` / `.input` (ursina), pickle and dataclasses work. `sys.stdin` is replaced by `io.StringIO(stdin)`. `input()` echoes the consumed line to stdout, like a terminal.
 - Tracebacks are trimmed to user frames (`main.py`). `error.line` is the line number in main.py.
 - `run` mode: `ok = error is None`.
 - `check` + `stdout`: `ok` = no error, and normalized stdout == normalized expected. Normalize: `\r\n`→`\n`, rstrip each line, strip leading/trailing blank lines.
 - `check` + `tests`: test source runs in a namespace = copy of the user globals + `OUTPUT` (captured stdout string). Every `test_*` function runs in definition order. `AssertionError` → failed, with the message (or the failing assert source line if no message). Other exception → failed, `"TypeError: …"`. `ok` = no user error and ≥1 test and all passed.
 - `check` + `manual`/`none`: like run.
-- Before user code: `os.environ.setdefault("MPLBACKEND", "Agg")`. After: if `matplotlib.pyplot` is in `sys.modules`, every open figure goes to `figures` and then is closed.
+- Before user code: `os.environ.setdefault("MPLBACKEND", "Agg")` and `os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")` (no pygame banner). Figures are captured **after the tests have run** (so `plt.gcf()` inside a test sees the learner's figure): if `matplotlib.pyplot` is in `sys.modules`, every open figure goes to `figures` (base64 PNG) and then all figures are closed. Same in run mode.
 - Never let an exception escape `execute()`. Harness bugs become `error.type = "HarnessError"`.
 
 ## Runtime JS API (`js/runtime/index.js`)
@@ -239,7 +257,7 @@ Stdlib only (`http.server.ThreadingHTTPServer`). It serves `learning/` as `/` wi
 | `GET /api/run/<id>/stream` | – | SSE: `event: out` `data: {"stream":"stdout","text":"…"}` …, then `event: result` `data: <HarnessResult>`, then `event: end` |
 | `POST /api/run/<id>/stop` | – | `{"stopped":true}` |
 
-- Each run: a new temp dir. `request.json` is written there and the server runs `<python> <path>/js/runtime/harness.py request.json result.json` with cwd = temp dir and env `PYTHONUNBUFFERED=1`, `PYTHONIOENCODING=utf-8`, `MPLBACKEND=Agg`. When `mode=check` and `gui`: `SDL_VIDEODRIVER=dummy`, `SDL_AUDIODRIVER=dummy`. `<python>` is the interpreter running the server (the venv).
+- Each run: a new temp dir. `request.json` is written there and the server runs `<python> <path>/js/runtime/harness.py request.json result.json` with cwd = temp dir and env `PYTHONUNBUFFERED=1`, `PYTHONIOENCODING=utf-8`, `MPLBACKEND=Agg`, `PYGAME_HIDE_SUPPORT_PROMPT=1`. When `mode=check` and `gui`: `SDL_VIDEODRIVER=dummy`, `SDL_AUDIODRIVER=dummy`. `<python>` is the interpreter running the server (the venv).
 - Timeout: `timeout` from the request, default 15 s. GUI runs (`gui: true`, mode `run`) have no timeout, only Stop. On timeout or stop the process tree is killed (Windows + Linux), and the result is synthesized with `error.type` `"Timeout"`/`"Stopped"`.
 - Output from the subprocess is streamed as SSE while it runs. The temp dir is deleted afterwards. At most 4 concurrent runs.
 - Bind: `127.0.0.1:8765` by default. `--lan` binds `0.0.0.0` and prints the LAN URL(s). **No authentication** (owner's choice, trusted home network).
@@ -264,7 +282,7 @@ localStorage key `pyquest-save`:
 
 `SAVE_VERSION` + `MIGRATIONS` follow the same pattern as `TechGame/js/state.js`. Saves happen on every change (drafts are debounced by 500 ms and flushed on `pagehide`). Export code: `"PYQ1:" + base64(utf8(JSON))` (unicode safe). `importCode()` validates (type checks, version not newer than `SAVE_VERSION`), sanitizes, migrates and replaces the current progress; invalid codes throw an `Error` with a readable message and leave the current progress untouched.
 
-State API: `getState()`, `save()`, `scheduleSave()`, `getDraft/setDraft`, `lessonEntry`, `isDone`, `progressMap()` (`{key:{done}}`), `markAttempt`, `markError`, `markHint`, `markSolution`, `setSettings`, `exportCode`, `parseExportCode`, `importCode`, `resetState`, `localDay`.
+State API: `getState()`, `reloadFromStorage()`, `save()`, `scheduleSave()`, `getDraft/setDraft`, `lessonEntry`, `isDone`, `progressMap()` (`{key:{done}}`), `markAttempt`, `markError`, `markHint`, `markSolution`, `setSettings`, `exportCode`, `parseExportCode`, `importCode`, `resetState`, `localDay`.
 
 ## Game rules (`js/gamify.js`)
 
@@ -300,12 +318,13 @@ Pure renderers; `js/main.js` supplies data and callbacks.
   - `quiz` and `reading` lessons call `onComplete`, and so do `manual`/`none` code lessons ("It works!"). For `code` lessons with a check, main.js calls `markComplete` (through `complete()`) after a passing Submit.
   - `savedCode` / `onCodeChange` carry the draft; for output lessons they carry the typed answer.
 - `renderProfile(el, { stats, achievements, onExport(), onImport(code), onReset(), settings, onSettings(s) })`; `onImport` may return `{ ok: false, error }`.
-- `components.renderTopbar(el, { stats, mode, modeInfo, active })` returns `{ update(stats), setMode, setActive }`. `toast.js`: `toast`, `xpToast(n)`, `celebrateLevelUp({ level, title, previousTitle })`, `celebrateAchievement({ title, description, icon })`.
+- `components.renderTopbar(el, { stats, mode, modeInfo, active })` returns `{ update(stats), setMode, setActive }`. The top bar shows the title and XP bar on wide screens and a compact `45/100` readout (`.hud-xp-compact`) up to 1100px. Toasts sit bottom-center on wide screens and top-center below the header in the tabbed/narrow layout, so they never cover quiz options or buttons. `toast.js`: `toast`, `xpToast(n)`, `celebrateLevelUp({ level, title, previousTitle })`, `celebrateAchievement({ title, description, icon })`.
 
 ## Integration rules (`js/main.js`)
 
-- **Run** = `execute({ mode: 'run', code, stdin, check, tests, expected })`, streaming into the console. **Submit** = `mode: 'check'` with the lesson's `check/tests/expected`. GUI lessons add `gui: true`, and `as_main: false` in check mode. An error's traceback is shown once, from `result.error` (it is not repeated in `stderr`). On a pass: complete, XP toast, level-up and achievement celebrations, `markComplete`.
-- **Unlocking**: lessons unlock in order per course (all earlier lessons of the course must be done). Opening a locked lesson by URL redirects to the course map with a toast. The first unfinished lesson is "current". Online, `runtime: pc` lessons can be opened and read but Run/Submit are disabled (`canRun`), so they block progress until the learner uses the PC server.
+- **Run** = `execute({ mode: 'run', code, stdin, check, tests, expected, files })`, streaming into the console. **Submit** = `mode: 'check'` with the lesson's `check/tests/expected`. Both send `lesson.files` as the harness `files` field (when the lesson has data files). GUI lessons add `gui: true`, and `as_main: false` in check mode. An error's traceback is shown once, from `result.error` (it is not repeated in `stderr`). On a pass: complete, XP toast, level-up and achievement celebrations, `markComplete`.
+- **Unlocking**: lessons unlock in order per course (all earlier lessons of the course must be done). Opening a locked lesson by URL redirects to the course map with a toast. The first unfinished lesson is "current". Online (Pyodide), `runtime: pc` lessons can be opened and read but Run/Submit are disabled (`canRun`). They are **skipped for unlocking**: they never block the lessons after them, stay uncompleted, and the map shows them as "PC only" nodes (dashed, monitor icon); "current"/"Begin quest"/"Continue" point at the first undone lesson that can run here. A course whose remaining lessons are all PC-only shows "Online lessons cleared" (or "Needs the PC server"). In PC mode nothing changes.
+- **Two tabs**: `main.js` listens for the `storage` event on `pyquest-save`, calls `store.reloadFromStorage()` (updates the live state object in place; drafts typed here and not yet saved are kept), then refreshes the top bar and the current view. An open lesson is re-rendered only if it was completed in the other tab and nothing is running here.
 - `warmup()` (Pyodide preload) starts when a code lesson opens in Pyodide mode.
 - Mode detection (`runtime/index.js`) only probes `api/health` on `http:` pages, so the https online site makes no request and logs no 404. On a plain static http server the probe 404 is expected.
 - Dev query switches: `?runtime=pyodide|server`, `?pyodide=<base url>`, `?content=<courses base>` (for example `tools/fixtures/courses`).
