@@ -140,7 +140,7 @@ export function renderLesson(el, opts = {}) {
       'Start it on your PC and open ', h('code', null, 'http://<your-pc>:8765'), '.'));
 
   const lessonHead = h('header', { class: 'lesson-head' }, crumbs, badges, h('h1', { class: 'lesson-title' }, lesson.title));
-  if (lesson.boss) lessonHead.prepend(h('div', { class: 'boss-banner', 'aria-hidden': 'true' }, icon('skull'), 'Chapter boss'));
+  if (lesson.boss) crumbs.after(h('div', { class: 'boss-banner', 'aria-hidden': 'true' }, icon('skull'), 'Chapter boss'));
   const body = h('div', { class: 'prose lesson-body', html: lesson.bodyHtml || '' });
   const task = lesson.taskHtml
     ? h('section', { class: 'taskbox', 'aria-label': 'Your task' },
