@@ -1,0 +1,44 @@
+{
+  "id": "automation",
+  "title": "Automation & CLI",
+  "chapters": [
+    {
+      "id": "01-files-paths",
+      "title": "Files & Paths",
+      "description": "Paths, globbing, regex and command-line arguments",
+      "lessons": [
+        {
+          "slug": "01-pathlib",
+          "title": "Paths with pathlib",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-glob",
+          "title": "Finding Files with glob",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-regex",
+          "title": "Pattern Magic: Regex",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-argparse",
+          "title": "Command-Line Arguments",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-boss",
+          "title": "Boss: The Log Sorter",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    }
+  ]
+}

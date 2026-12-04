@@ -1,0 +1,99 @@
+[
+  {
+    "id": "python-basics",
+    "title": "Python Basics",
+    "tagline": "From print() to your first real program",
+    "description": "Eleven chapters of spells, loops and functions. Defeat a boss at the end of every region and finish with a quest log program of your own.",
+    "icon": "🐍",
+    "accent": "#f6c453",
+    "platform": "any",
+    "status": "full",
+    "chapterCount": 11,
+    "difficulty": "beginner",
+    "order": 1
+  },
+  {
+    "id": "backend",
+    "title": "Backend Development",
+    "tagline": "HTTP, JSON and your first API",
+    "description": "How servers talk, what JSON is, and how to build a tiny web API with FastAPI.",
+    "icon": "🛠️",
+    "accent": "#5ccfff",
+    "platform": "mixed",
+    "status": "stub",
+    "difficulty": "intermediate",
+    "order": 2
+  },
+  {
+    "id": "numpy",
+    "title": "NumPy",
+    "tagline": "Arrays that think in bulk",
+    "description": "Create arrays, do math on a million numbers at once and understand shapes.",
+    "icon": "🧮",
+    "accent": "#7aa2ff",
+    "platform": "any",
+    "status": "stub",
+    "difficulty": "intermediate",
+    "order": 3
+  },
+  {
+    "id": "data-science",
+    "title": "Data Science",
+    "tagline": "pandas tables and matplotlib charts",
+    "description": "Load tables with pandas, select and group data, and draw charts that tell a story.",
+    "icon": "📊",
+    "accent": "#3fdc9a",
+    "platform": "any",
+    "status": "stub",
+    "difficulty": "intermediate",
+    "order": 4
+  },
+  {
+    "id": "algorithms",
+    "title": "Data Structures & Algorithms",
+    "tagline": "Big-O, searching and friends",
+    "description": "Learn how to think about speed and write the classic search algorithms yourself.",
+    "icon": "🌲",
+    "accent": "#c79bff",
+    "platform": "any",
+    "status": "stub",
+    "difficulty": "advanced",
+    "order": 5
+  },
+  {
+    "id": "automation",
+    "title": "Automation & CLI",
+    "tagline": "Scripts that do the chores",
+    "description": "Work with files and paths, match text with regular expressions and build command line tools.",
+    "icon": "⚙️",
+    "accent": "#ff9d5c",
+    "platform": "mixed",
+    "status": "stub",
+    "difficulty": "intermediate",
+    "order": 6
+  },
+  {
+    "id": "pygame",
+    "title": "Pygame",
+    "tagline": "Make real 2D games",
+    "description": "Open a window, run a game loop and draw your own bouncing slime. Needs the PC server.",
+    "icon": "🎮",
+    "accent": "#ff7da0",
+    "platform": "pc",
+    "status": "stub",
+    "difficulty": "intermediate",
+    "order": 7
+  },
+  {
+    "id": "ursina",
+    "title": "Ursina 3D Games",
+    "tagline": "Step into the third dimension",
+    "description": "Build a first 3D scene, make things move and react to the keyboard. Needs the PC server.",
+    "icon": "🧊",
+    "accent": "#ffd166",
+    "platform": "pc",
+    "status": "stub",
+    "difficulty": "advanced",
+    "order": 8
+  }
+]

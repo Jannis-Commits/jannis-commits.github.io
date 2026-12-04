@@ -1,0 +1,44 @@
+{
+  "id": "numpy",
+  "title": "NumPy",
+  "chapters": [
+    {
+      "id": "01-arrays",
+      "title": "Arrays",
+      "description": "Create arrays and do math on whole arrays at once",
+      "lessons": [
+        {
+          "slug": "01-why-numpy",
+          "title": "Why NumPy?",
+          "type": "reading",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-create",
+          "title": "Creating Arrays",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-math",
+          "title": "Math on Whole Arrays",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-shape",
+          "title": "Shapes and Dimensions",
+          "type": "output",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-boss",
+          "title": "Boss: The Grade Book",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    }
+  ]
+}

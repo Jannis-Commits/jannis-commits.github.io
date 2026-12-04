@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="38%" r="75%"><stop offset="0" stop-color="#3a2d86"/><stop offset="1" stop-color="#0b0918"/></radialGradient>
+    <linearGradient id="hex" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c4b0ff"/><stop offset="1" stop-color="#5b3fd6"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe08f"/><stop offset="1" stop-color="#d9962a"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <g transform="translate(76 70) scale(9.2)">
+    <path d="M20 2.500 35 11v18L20 37.500 5 29V11Z" fill="url(#hex)" stroke="url(#gold)" stroke-width="1.700" stroke-linejoin="round"/>
+    <path d="M25.500 13.500c-1.600-1.800-4-2.400-6.200-1.900-2.800.6-3.400 3.700-1.200 5l5.600 3c2.400 1.300 1.800 4.500-1 5.100-2.400.5-4.900-.2-6.500-2.200" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="26.500" cy="13.800" r="1.400" fill="#f6c453"/>
+  </g>
+</svg>

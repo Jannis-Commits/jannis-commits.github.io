@@ -1,0 +1,44 @@
+{
+  "id": "pygame",
+  "title": "Pygame",
+  "chapters": [
+    {
+      "id": "01-first-window",
+      "title": "Your First Window",
+      "description": "Open a window, run a game loop, draw shapes",
+      "lessons": [
+        {
+          "slug": "01-setup",
+          "title": "Setting Up Pygame",
+          "type": "reading",
+          "runtime": "pc"
+        },
+        {
+          "slug": "02-window",
+          "title": "Opening a Window",
+          "type": "code",
+          "runtime": "pc"
+        },
+        {
+          "slug": "03-game-loop",
+          "title": "The Game Loop",
+          "type": "code",
+          "runtime": "pc"
+        },
+        {
+          "slug": "04-draw",
+          "title": "Drawing Shapes",
+          "type": "code",
+          "runtime": "pc"
+        },
+        {
+          "slug": "05-boss",
+          "title": "Boss: The Bouncing Slime",
+          "type": "code",
+          "runtime": "pc",
+          "boss": true
+        }
+      ]
+    }
+  ]
+}

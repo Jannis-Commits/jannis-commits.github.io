@@ -1,0 +1,44 @@
+{
+  "id": "backend",
+  "title": "Backend Development",
+  "chapters": [
+    {
+      "id": "01-http-json",
+      "title": "HTTP & JSON",
+      "description": "How servers talk: HTTP, JSON, routes and your first API",
+      "lessons": [
+        {
+          "slug": "01-what-is-a-server",
+          "title": "What Is a Server?",
+          "type": "reading",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-json",
+          "title": "Speaking JSON",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-routes",
+          "title": "Routing Requests",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-first-api",
+          "title": "Your First FastAPI App",
+          "type": "code",
+          "runtime": "pc"
+        },
+        {
+          "slug": "05-boss",
+          "title": "Boss: Tavern Menu API",
+          "type": "code",
+          "runtime": "pc",
+          "boss": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "id": "ursina",
+  "title": "Ursina 3D Games",
+  "chapters": [
+    {
+      "id": "01-first-scene",
+      "title": "First Scene",
+      "description": "Your first 3D scene, update loops and input",
+      "lessons": [
+        {
+          "slug": "01-setup",
+          "title": "Setting Up Ursina",
+          "type": "reading",
+          "runtime": "pc"
+        },
+        {
+          "slug": "02-cube",
+          "title": "Your First Cube",
+          "type": "code",
+          "runtime": "pc"
+        },
+        {
+          "slug": "03-update",
+          "title": "Making Things Move",
+          "type": "code",
+          "runtime": "pc"
+        },
+        {
+          "slug": "04-input",
+          "title": "Reacting to Keys",
+          "type": "code",
+          "runtime": "pc"
+        },
+        {
+          "slug": "05-boss",
+          "title": "Boss: The Spinning Crystal",
+          "type": "code",
+          "runtime": "pc",
+          "boss": true
+        }
+      ]
+    }
+  ]
+}

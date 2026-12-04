@@ -1,0 +1,316 @@
+// PyQuest boot: wires content (content.js), progress (state.js), game rules (gamify.js) and the code runtime
+// (runtime/index.js) to the UI modules in js/ui/. The UI modules are pure renderers with callbacks.
+//
+// Dev switches (URL query): ?runtime=pyodide|server  force a runtime,  ?pyodide=<base>  Pyodide base URL,
+//                           ?content=<base>          load courses from another folder (e.g. tools/fixtures/courses).
+import { renderTopbar, h, clear, mascot, button } from './ui/components.js';
+import { renderCatalog } from './ui/catalog.js';
+import { renderQuestMap } from './ui/questmap.js';
+import { renderLesson } from './ui/lesson.js';
+import { renderProfile } from './ui/profile.js';
+import { toast, xpToast, celebrateLevelUp, celebrateAchievement } from './ui/toast.js';
+import { startRouter, navigate, hrefs } from './router.js';
+import { loadCatalog, loadCourse, loadLesson, normalizeOutput, setContentBase } from './content.js';
+import * as store from './state.js';
+import { completeLesson, getStats, getAchievements } from './gamify.js';
+import { initRuntime, getMode, getInfo, canRun, execute, warmup } from './runtime/index.js';
+
+const params = new URLSearchParams(location.search);
+if (params.get('content')) setContentBase(params.get('content'));
+
+/* --------------------------------------------------------------- courses */
+
+const courseCache = new Map();   // id -> merged course (catalog fields + course.json)
+const missingCourses = new Set(); // ids whose course.json could not be loaded (not written yet)
+let catalogCache = null;
+
+async function getCatalog() {
+  if (!catalogCache) catalogCache = await loadCatalog();
+  return catalogCache;
+}
+
+/** course.json merged with its catalog entry (icon, accent, tagline, status ...). Throws if course.json is missing. */
+async function getCourse(id) {
+  if (courseCache.has(id)) return courseCache.get(id);
+  const entry = (await getCatalog()).find((c) => c.id === id) || {};
+  let course;
+  try { course = await loadCourse(id); } catch (e) { missingCourses.add(id); throw e; }
+  const merged = { ...entry, ...course };
+  // A full course whose chapters are not all written yet behaves like a preview (no "course complete").
+  if (entry.status === 'full' && entry.chapterCount && course.chapters.length < entry.chapterCount) merged.status = 'stub';
+  courseCache.set(id, merged);
+  return merged;
+}
+
+const flatLessons = (course) => course.chapters.flatMap((ch) => ch.lessons);
+const hasProgress = (courseId) => Object.keys(store.getState().lessons).some((k) => k.startsWith(courseId + '/') && store.getState().lessons[k].done);
+
+/** Courses are fetched lazily: the full course and any course the learner has progress in. Stubs are fetched when opened. */
+async function loadKnownCourses() {
+  const catalog = await getCatalog();
+  await Promise.all(catalog.filter((c) => c.status === 'full' || hasProgress(c.id)).map((c) => getCourse(c.id).catch(() => null)));
+}
+
+const lessonsTotal = () => [...courseCache.values()].reduce((n, c) => n + flatLessons(c).length, 0);
+const currentStats = () => getStats(store.getState(), { lessonsTotal: lessonsTotal() });
+
+/* ------------------------------------------------------------------ shell */
+
+const topbarEl = document.getElementById('topbar');
+const viewEl = document.getElementById('view');
+const appEl = document.getElementById('app');
+let topbar = null;
+let router = null;
+let lessonCtx = null;   // the open lesson: { key, wasDone, busy() }, for the cross-tab sync below
+
+function refreshTopbar() {
+  const s = currentStats();
+  if (!topbar) topbar = renderTopbar(topbarEl, { stats: s, mode: getMode(), modeInfo: getInfo() });
+  else topbar.update(s);
+  return s;
+}
+
+function setView(name, title) {
+  appEl.dataset.route = name;
+  document.title = title ? `${title} - PyQuest` : 'PyQuest';
+  if (topbar) topbar.setActive(name === 'profile' ? 'profile' : 'home');
+  viewEl.scrollTop = 0;
+}
+
+function notFound(message = 'That page is not on the map.', title = 'This path leads nowhere') {
+  setView('home', 'Not found');
+  clear(viewEl);
+  viewEl.append(h('div', { class: 'page notfound' }, mascot({ mood: 'oops', size: 120 }), h('h1', null, title),
+    h('p', null, message), button({ label: 'Back to the quests', kind: 'gold', onClick: () => navigate(hrefs.home()) })));
+}
+
+function comingSoon(entry) {
+  setView('home', entry.title || 'Coming soon');
+  clear(viewEl);
+  viewEl.append(h('div', { class: 'page notfound coming-soon' }, mascot({ mood: 'think', size: 120 }),
+    h('h1', null, `${entry.title || 'This course'}: coming soon`),
+    h('p', null, 'The map for this course is still being charted. Check back soon, adventurer.'),
+    button({ label: 'Back to the quests', kind: 'gold', onClick: () => navigate(hrefs.home()) })));
+}
+
+function onError(e) {
+  console.error(e);
+  clear(viewEl);
+  viewEl.append(h('div', { class: 'page notfound' }, mascot({ mood: 'oops', size: 120 }), h('h1', null, 'Something broke'), h('p', null, String((e && e.message) || e)),
+    button({ label: 'Back to the quests', kind: 'gold', onClick: () => navigate(hrefs.home()) })));
+}
+
+/* ----------------------------------------------------------------- routes */
+
+async function homeRoute() {
+  setView('home', 'Quests');
+  clear(viewEl);
+  const catalog = await getCatalog();
+  await loadKnownCourses();
+  const progress = store.progressMap();
+  const progressByCourse = {};
+  const shown = catalog.map((c) => {
+    const course = courseCache.get(c.id);
+    const flat = course ? flatLessons(course) : [];
+    const done = flat.filter((l) => progress[l.key] && progress[l.key].done).length;
+    const next = flat.find((l) => !(progress[l.key] && progress[l.key].done) && canRun(l)); // PC-only lessons are skipped online
+    progressByCourse[c.id] = { done, total: flat.length, nextTitle: next && done ? next.title : null };
+    // A course whose course.json is missing is shown as "Coming soon".
+    return missingCourses.has(c.id) ? { ...c, status: 'soon' } : c;
+  });
+  const root = h('div', { class: 'page' });
+  viewEl.append(root);
+  renderCatalog(root, { catalog: shown, progressByCourse, mode: getMode(), onOpenCourse: (id) => navigate(hrefs.course(id)) });
+}
+
+async function courseRoute({ courseId }) {
+  let course;
+  try { course = await getCourse(courseId); } catch (e) {
+    const entry = (await getCatalog()).find((c) => c.id === courseId);
+    if (!entry) return notFound('There is no such course.');
+    console.warn(`[PyQuest] course "${courseId}" has no course.json yet`);
+    return comingSoon(entry);
+  }
+  setView('course', course.title);
+  clear(viewEl);
+  const root = h('div', { class: 'page page-map' });
+  viewEl.append(root);
+  renderQuestMap(root, { course, progress: store.progressMap(), mode: getMode(), onOpenLesson: (key) => navigate(hrefs.lessonKey(key)) });
+}
+
+/** Request for the harness (docs/ARCHITECTURE.md). GUI lessons are imported, not run as __main__, when checked. */
+function buildRequest(lesson, code, stdin, isCheck) {
+  const req = { mode: isCheck ? 'check' : 'run', code, stdin: stdin || '', check: lesson.check, tests: lesson.tests, expected: lesson.expected };
+  if (lesson.gui) { req.gui = true; req.as_main = !isCheck; }
+  if (lesson.files && Object.keys(lesson.files).length) req.files = lesson.files;   // `<lang> file:<name>` fences
+  return req;
+}
+
+async function lessonRoute({ courseId, chapterId, slug }) {
+  let lesson, course;
+  try {
+    course = await getCourse(courseId);
+    lesson = await loadLesson(courseId, chapterId, slug);
+  } catch (e) {
+    console.warn('[PyQuest] cannot open lesson', e);
+    return notFound('That lesson is not on the map.');
+  }
+  const key = lesson.key;
+  const flat = flatLessons(course);
+  const idx = flat.findIndex((l) => l.key === key);
+  if (idx < 0) return notFound('That lesson is not on the map.');
+  // Lessons unlock in order: every earlier lesson of the course must be done. Online (Pyodide), PC-only lessons
+  // cannot run, so they are skipped here: they never block the lessons after them (canRun is true in PC mode).
+  const blocker = flat.slice(0, idx).find((l) => !store.isDone(l.key) && canRun(l));
+  if (blocker && !store.isDone(key)) {
+    toast(`Finish "${blocker.title}" first.`, { kind: 'info', icon: 'lock' });
+    navigate(hrefs.course(courseId));
+    return;
+  }
+
+  setView('lesson', lesson.title);
+  clear(viewEl);
+  const root = h('div', { class: 'lesson-host' });
+  viewEl.append(root);
+
+  const chapter = course.chapters.find((ch) => ch.id === chapterId);
+  const chapterKeys = chapter ? chapter.lessons.map((l) => l.key) : [];
+  const courseKeys = course.status === 'full' ? flat.map((l) => l.key) : undefined;
+  const entry = () => store.lessonEntry(key) || {};
+  let ctl = null;
+  let active = null;      // the running execute() handle
+  let completing = false;
+  let alive = true;
+  lessonCtx = { key, wasDone: store.isDone(key), busy: () => !!active || completing };
+
+  async function complete() {
+    if (completing || store.isDone(key)) return;
+    completing = true;
+    const res = completeLesson(store.getState(), lesson, {
+      usedHints: !!entry().hinted, usedSolution: !!entry().peeked, mode: getMode(), chapterKeys, courseKeys,
+    });
+    store.save();
+    refreshTopbar();
+    if (alive) ctl.markComplete({ xpGained: res.xpGained });
+    if (res.xpGained) xpToast(res.xpGained);
+    if (res.levelUp) await celebrateLevelUp(res.levelUp);
+    for (const a of res.newAchievements) await celebrateAchievement(a);
+  }
+
+  async function runCode(code, stdin, isCheck) {
+    ctl.clearOutput();
+    ctl.setRunning(true);
+    ctl.setStatus(getMode() === 'server' ? 'Running on your PC...' : '');
+    const run = execute(buildRequest(lesson, code, stdin, isCheck), {
+      onOutput: (stream, text) => ctl.appendOutput(stream, text),
+      onStatus: (text) => ctl.setStatus(text),
+    });
+    active = run;
+    const res = await run.result;
+    if (!alive || active !== run) return;
+    active = null;
+    ctl.setRunning(false);
+    ctl.setStatus('');
+    const errType = res.error && res.error.type;
+    if (res.error && errType !== 'Stopped' && errType !== 'HarnessError') store.markError(key);
+    if (errType === 'Stopped') { ctl.appendOutput('stderr', 'Stopped.\n'); return; }
+    ctl.showResult(res, { mode: isCheck ? 'check' : 'run' });
+    if (isCheck) {
+      if (!store.isDone(key)) store.markAttempt(key);
+      if (res.ok) await complete();
+    }
+  }
+
+  function checkAnswer(answer) {
+    const ok = normalizeOutput(answer) === normalizeOutput(lesson.expected);
+    ctl.showResult({ ok }, { mode: 'check' });
+    if (!store.isDone(key)) store.markAttempt(key);
+    if (ok) complete();
+  }
+
+  ctl = renderLesson(root, {
+    lesson, mode: getMode(), canRun: canRun(lesson), savedCode: store.getDraft(key), done: store.isDone(key), fontSize: store.getState().settings.fontSize,
+    onRun: (code, stdin) => runCode(code, stdin, false),
+    onSubmit: (codeOrAnswer, stdin) => (lesson.type === 'output' ? checkAnswer(codeOrAnswer) : runCode(codeOrAnswer, stdin, true)),
+    onStop: () => { if (active) active.stop(); },
+    onCodeChange: (code) => store.setDraft(key, code),
+    onComplete: complete,
+    onRevealHint: () => { if (!store.isDone(key)) store.markHint(key); },
+    onRevealSolution: () => { if (!store.isDone(key)) store.markSolution(key); },
+    onNext: () => lesson.next && navigate(hrefs.lessonKey(lesson.next.key)),
+  });
+
+  // Start loading Pyodide while the learner reads.
+  if (lesson.type === 'code' && canRun(lesson) && getMode() === 'pyodide') warmup().catch(() => {});
+
+  return () => {
+    alive = false;
+    lessonCtx = null;
+    if (active) active.stop();
+    store.save();
+    ctl.destroy();
+  };
+}
+
+async function profileRoute() {
+  setView('profile', 'Hero');
+  clear(viewEl);
+  await loadKnownCourses();
+  const root = h('div', { class: 'page page-profile' });
+  viewEl.append(root);
+  const state = store.getState();
+  renderProfile(root, {
+    stats: currentStats(), achievements: getAchievements(state), settings: state.settings,
+    onSettings: (s) => store.setSettings(s),
+    onExport: () => store.exportCode(),
+    onImport: async (code) => {
+      try { store.importCode(code); } catch (e) { return { ok: false, error: e.message }; }
+      await loadKnownCourses();
+      refreshTopbar();
+      toast('Progress imported.', { kind: 'success' });
+      navigate(hrefs.profile());
+    },
+    onReset: () => {
+      store.resetState();
+      refreshTopbar();
+      toast('Progress erased. A fresh adventure begins.', { kind: 'info' });
+      navigate(hrefs.home());
+    },
+  });
+}
+
+/* ------------------------------------------------------------------- boot */
+
+await initRuntime();
+try { await loadKnownCourses(); } catch (e) { console.warn('[PyQuest] could not preload courses', e); }
+refreshTopbar();
+router = startRouter({ home: homeRoute, course: courseRoute, lesson: lessonRoute, profile: profileRoute, notFound: () => notFound(), error: onError });
+
+/* ------------------------------------------------------- two tabs: keep in sync */
+
+// Another tab saved progress (storage events only fire in the OTHER tabs). Reload it so this tab never overwrites
+// newer progress with its stale copy, then refresh the top bar and the current view. A draft that is being typed
+// here is kept (state.reloadFromStorage merges it), and an open lesson is only re-rendered when it was just
+// completed elsewhere (never while code is running; the re-render restores the draft).
+let syncing = Promise.resolve();
+window.addEventListener('storage', (e) => {
+  if (e.storageArea && e.storageArea !== window.localStorage) return;
+  if (e.key !== null && e.key !== store.SAVE_KEY) return;
+  syncing = syncing.then(syncFromOtherTab).catch((err) => console.warn('[PyQuest] sync failed', err));
+});
+
+async function syncFromOtherTab() {
+  store.reloadFromStorage();   // keeps drafts that are still being typed here
+  await loadKnownCourses();
+  refreshTopbar();
+  const route = appEl.dataset.route;
+  if (route === 'lesson') {
+    const cur = lessonCtx;
+    if (cur && !cur.wasDone && store.isDone(cur.key) && !cur.busy()) router.refresh();
+  } else if (route === 'home' || route === 'course' || route === 'profile') {
+    router.refresh();
+  }
+}
+
+// Dev hooks for poking at things from the console.
+window.__pq = { toast, celebrateLevelUp, celebrateAchievement, store, mode: getMode() };

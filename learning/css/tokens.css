@@ -1,0 +1,162 @@
+/* PyQuest design tokens.
+   Palette: "enchanted ink" - a night-indigo dungeon lit by gold (XP), ember (streak),
+   rune-violet (magic/brand), emerald (success) and arcane cyan (the PC server).
+   The --code-* and --syn-* variables are read by the CodeMirror theme in js/ui/editor.js. */
+
+/* ---------- Self-hosted fonts (latin subset) ---------- */
+@font-face {
+  font-family: "Grenze Gotisch";
+  src: url("../fonts/grenze-gotisch-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Alegreya Sans";
+  src: url("../fonts/alegreya-sans-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Alegreya Sans";
+  src: url("../fonts/alegreya-sans-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Alegreya Sans";
+  src: url("../fonts/alegreya-sans-latin-700-normal.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Alegreya Sans";
+  src: url("../fonts/alegreya-sans-latin-400-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* ---------- Ink (surfaces, darkest to lightest) ---------- */
+  --ink-950: #0b0918;
+  --ink-900: #110e24;
+  --ink-850: #171330;
+  --ink-800: #1d1840;
+  --ink-700: #282152;
+  --ink-600: #372e6b;
+  --ink-500: #4a4087;
+
+  /* ---------- Text ---------- */
+  --text: #eee9ff;
+  --text-2: #b4abd9;
+  --text-3: #8279ad;
+  --text-inverse: #1a1130;
+
+  /* ---------- Accents ---------- */
+  --gold: #f6c453;
+  --gold-hi: #ffe08f;
+  --gold-lo: #b8801a;
+  --ember: #ff7a45;
+  --ember-hi: #ffb067;
+  --rune: #a183ff;
+  --rune-hi: #c4b0ff;
+  --rune-lo: #6a4ee0;
+  --emerald: #3fdc9a;
+  --emerald-lo: #1d9c6a;
+  --crimson: #ff5d7d;
+  --crimson-lo: #b82e4c;
+  --arcane: #5ccfff;
+  --arcane-lo: #1f8fc0;
+
+  /* semantic */
+  --bg: var(--ink-950);
+  --surface: var(--ink-850);
+  --surface-2: var(--ink-800);
+  --surface-3: var(--ink-700);
+  --line: #2f2760;
+  --line-hi: #463b88;
+  --brand: var(--rune);
+  --xp: var(--gold);
+  --streak: var(--ember);
+  --ok: var(--emerald);
+  --bad: var(--crimson);
+  --info: var(--arcane);
+  --focus: var(--gold-hi);
+
+  /* ---------- Type ---------- */
+  --font-display: "Grenze Gotisch", "Palatino Linotype", Georgia, serif;
+  --font-body: "Alegreya Sans", "Gill Sans", "Trebuchet MS", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --fs-xs: 0.8125rem;
+  --fs-sm: 0.9375rem;
+  --fs-base: 1.0625rem;
+  --fs-md: 1.1875rem;
+  --fs-lg: 1.4rem;
+  --fs-xl: 1.85rem;
+  --fs-2xl: 2.5rem;
+  --fs-3xl: 3.4rem;
+  --lh-body: 1.55;
+
+  /* ---------- Space / shape ---------- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+  --sp-8: 72px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 18px;
+  --r-pill: 999px;
+  --tap: 44px;               /* minimum touch target */
+  --topbar-h: 64px;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+
+  --shadow-1: 0 2px 0 rgba(0, 0, 0, 0.35), 0 8px 24px rgba(4, 2, 18, 0.45);
+  --shadow-2: 0 4px 0 rgba(0, 0, 0, 0.4), 0 18px 50px rgba(4, 2, 18, 0.6);
+  --glow-gold: 0 0 0 1px rgba(246, 196, 83, 0.5), 0 0 28px rgba(246, 196, 83, 0.35);
+  --glow-rune: 0 0 0 1px rgba(161, 131, 255, 0.5), 0 0 28px rgba(161, 131, 255, 0.35);
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* ---------- Editor theme (read by js/ui/editor.js) ---------- */
+  --code-bg: #0d0a1f;
+  --code-fg: #e8e2ff;
+  --code-gutter-bg: #0d0a1f;
+  --code-gutter-fg: #5a5188;
+  --code-selection: rgba(161, 131, 255, 0.3);
+  --code-cursor: #f6c453;
+  --code-active-line: rgba(161, 131, 255, 0.09);
+  --code-font: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --syn-keyword: #c79bff;
+  --syn-string: #9fe37f;
+  --syn-number: #ffb86b;
+  --syn-comment: #766ea3;
+  --syn-function: #7fd6ff;
+  --syn-def: #ffd77a;
+  --syn-operator: #ff8fb4;
+  --syn-builtin: #5fe3d2;
+  --syn-bool: #ff9d6e;
+  --syn-class: #f4a9ff;
+}

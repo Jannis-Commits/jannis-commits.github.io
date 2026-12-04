@@ -1,0 +1,44 @@
+{
+  "id": "algorithms",
+  "title": "Data Structures & Algorithms",
+  "chapters": [
+    {
+      "id": "01-big-o",
+      "title": "Searching",
+      "description": "Big-O and two ways to search",
+      "lessons": [
+        {
+          "slug": "01-big-o",
+          "title": "How Fast Is Fast? (Big-O)",
+          "type": "reading",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-linear-search",
+          "title": "Linear Search",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-binary-search",
+          "title": "Binary Search",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-quiz",
+          "title": "Checkpoint",
+          "type": "quiz",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-boss",
+          "title": "Boss: The Library Index",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    }
+  ]
+}
