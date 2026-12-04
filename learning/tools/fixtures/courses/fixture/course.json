@@ -1,0 +1,29 @@
+{
+  "id": "fixture",
+  "title": "Fixture Course",
+  "chapters": [
+    {
+      "id": "01-basics",
+      "title": "Basics",
+      "description": "Every lesson type",
+      "lessons": [
+        { "slug": "01-hello", "title": "Hello, World", "type": "code", "runtime": "any" },
+        { "slug": "02-input", "title": "Ask a Name", "type": "code", "runtime": "any" },
+        { "slug": "03-add", "title": "Write add()", "type": "code", "runtime": "any" },
+        { "slug": "04-predict", "title": "Predict the Output", "type": "output", "runtime": "any" },
+        { "slug": "05-quiz", "title": "Quiz Time", "type": "quiz", "runtime": "any" },
+        { "slug": "06-reading", "title": "A Little Reading", "type": "reading", "runtime": "any" },
+        { "slug": "07-window", "title": "Open a Window", "type": "code", "runtime": "pc" },
+        { "slug": "08-boss", "title": "Boss: The Banner", "type": "code", "runtime": "any", "boss": true }
+      ]
+    },
+    {
+      "id": "02-broken",
+      "title": "Broken",
+      "description": "Deliberately broken: the validator must report it",
+      "lessons": [
+        { "slug": "01-broken-boss", "title": "Broken Boss", "type": "code", "runtime": "any", "boss": true }
+      ]
+    }
+  ]
+}

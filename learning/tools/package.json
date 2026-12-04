@@ -1,0 +1,21 @@
+{
+  "name": "pyquest-tools",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Dev-only tooling for PyQuest (regenerates the committed vendor bundles).",
+  "type": "module",
+  "scripts": {
+    "build": "node build-vendor.mjs"
+  },
+  "devDependencies": {
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-python": "6.2.1",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.2",
+    "@lezer/highlight": "1.2.5",
+    "esbuild": "0.28.2",
+    "marked": "18.4.0"
+  }
+}

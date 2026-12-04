@@ -1,0 +1,14 @@
+[
+  {
+    "id": "fixture",
+    "title": "Fixture Course",
+    "tagline": "Test fixture for the validator and parsers",
+    "description": "One lesson of every type, plus one deliberately broken lesson (chapter 02).",
+    "icon": "🧪",
+    "accent": "#f5c542",
+    "platform": "mixed",
+    "status": "full",
+    "difficulty": "beginner",
+    "order": 1
+  }
+]
