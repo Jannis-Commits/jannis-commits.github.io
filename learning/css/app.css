@@ -354,17 +354,17 @@ code, kbd, pre, samp { font-family: var(--font-mono); }
 .prose table { border-collapse: collapse; font-size: var(--fs-sm); }
 .prose th, .prose td { border: 1px solid var(--line); padding: 6px 12px; }
 .prose th { background: var(--ink-700); }
-/* highlighter classes (CodeMirror classHighlighter style) */
-.tok-keyword { color: var(--syn-keyword); }
-.tok-string, .tok-string2 { color: var(--syn-string); }
-.tok-number, .tok-integer, .tok-float { color: var(--syn-number); }
-.tok-comment { color: var(--syn-comment); font-style: italic; }
-.tok-function, .tok-variableName.tok-function { color: var(--syn-function); }
-.tok-definition, .tok-variableName.tok-definition { color: var(--syn-def); }
-.tok-operator, .tok-punctuation.tok-operator { color: var(--syn-operator); }
-.tok-standard, .tok-variableName.tok-standard, .tok-builtin { color: var(--syn-builtin); }
-.tok-bool, .tok-atom, .tok-null { color: var(--syn-bool); }
-.tok-className, .tok-typeName { color: var(--syn-class); }
+/* syntax highlighting: .syn-* classes come from vendor/codemirror.js (editor and rendered code fences alike) */
+.syn-keyword { color: var(--syn-keyword); }
+.syn-string { color: var(--syn-string); }
+.syn-number { color: var(--syn-number); }
+.syn-comment { color: var(--syn-comment); font-style: italic; }
+.syn-function { color: var(--syn-function); }
+.syn-def { color: var(--syn-def); }
+.syn-operator { color: var(--syn-operator); }
+.syn-builtin { color: var(--syn-builtin); }
+.syn-bool { color: var(--syn-bool); }
+.syn-class { color: var(--syn-class); }
 
 .taskbox { position: relative; padding: 16px 18px 18px 20px; border-radius: 16px; border: 1px solid rgba(246, 196, 83, 0.45); background: linear-gradient(135deg, rgba(246, 196, 83, 0.13), rgba(246, 196, 83, 0.03)); }
 .taskbox::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 4px; border-radius: 0 4px 4px 0; background: var(--gold); }
@@ -535,6 +535,8 @@ code, kbd, pre, samp { font-family: var(--font-mono); }
 .quiz-opt:hover:not(:disabled) { border-color: var(--rune); background: var(--ink-700); }
 .quiz-opt:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #0a0818; }
 .quiz-opt.is-code .quiz-opt-text { font-family: var(--font-mono); font-size: 0.95rem; }
+.quiz-opt-text code { font-family: var(--font-mono); font-size: 0.88em; padding: 0.08em 0.4em; border-radius: 6px; background: var(--ink-700); color: var(--gold-hi); }
+.quiz-opt.is-code .quiz-opt-text code { font-size: 1em; padding: 0; background: none; color: inherit; }
 .quiz-letter { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; background: var(--ink-600); font-weight: 800; font-size: var(--fs-sm); color: var(--text-2); }
 .quiz-mark { display: inline-grid; width: 24px; height: 24px; }
 .quiz-opt.is-correct { border-color: var(--emerald); background: rgba(63, 220, 154, 0.12); color: #d6ffeb; opacity: 1; }

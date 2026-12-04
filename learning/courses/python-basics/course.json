@@ -1,0 +1,21 @@
+{
+  "id": "python-basics",
+  "title": "Python Basics",
+  "chapters": [
+    {
+      "id": "01-first-steps",
+      "title": "First Steps",
+      "description": "print(), comments and reading error messages",
+      "lessons": [
+        { "slug": "01-welcome", "title": "Welcome, Adventurer", "type": "reading", "runtime": "any" },
+        { "slug": "02-hello", "title": "Hello, World", "type": "code", "runtime": "any" },
+        { "slug": "03-multiple-prints", "title": "Many Lines", "type": "code", "runtime": "any" },
+        { "slug": "04-comments", "title": "Comments", "type": "code", "runtime": "any" },
+        { "slug": "05-reading-errors", "title": "Reading Error Messages", "type": "code", "runtime": "any" },
+        { "slug": "06-predict-print", "title": "What Will It Print?", "type": "output", "runtime": "any" },
+        { "slug": "07-quiz", "title": "Checkpoint", "type": "quiz", "runtime": "any" },
+        { "slug": "08-boss", "title": "Boss: The Guild Banner", "type": "code", "runtime": "any", "boss": true }
+      ]
+    }
+  ]
+}

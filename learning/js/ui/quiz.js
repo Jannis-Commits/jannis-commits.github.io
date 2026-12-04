@@ -5,7 +5,9 @@ import { h, icon, clear } from './components.js';
 const LETTERS = 'ABCDEFGH';
 
 function looksLikeCode(text) {
-  const t = String(text).trim();
+  let t = String(text).trim();
+  if (/^`[^`]+`$/.test(t)) return true; // the whole option is inline code
+  t = t.replace(/`/g, '');
   if (/^(None|True|False)$/.test(t)) return true;
   const words = t.split(/\s+/).length;
   return words <= 4 && /[()[\]{}"'=.:_+*/%<>\d]/.test(t);
@@ -13,7 +15,7 @@ function looksLikeCode(text) {
 
 /**
  * renderQuiz(el, { quizzes, done, onAllCorrect(), onProgress?(correct, total) })
- * quizzes: [{ questionHtml, options: [String], answer: Number, explanationHtml }]
+ * quizzes: [{ questionHtml, options: [String], optionsHtml?: [String] (inline HTML, preferred), answer: Number, explanationHtml }]
  * done: render already solved (no callbacks fire).
  * Returns { reset(), isComplete() }.
  */
@@ -49,7 +51,7 @@ export function renderQuiz(el, { quizzes = [], done = false, onAllCorrect, onPro
     const optBtns = q.options.map((text, oi) => {
       const b = h('button', { class: 'quiz-opt' + (looksLikeCode(text) ? ' is-code' : ''), type: 'button', role: 'radio', 'aria-checked': 'false' },
         h('span', { class: 'quiz-letter' }, LETTERS[oi] || String(oi + 1)),
-        h('span', { class: 'quiz-opt-text' }, text),
+        q.optionsHtml ? h('span', { class: 'quiz-opt-text', html: q.optionsHtml[oi] }) : h('span', { class: 'quiz-opt-text' }, text),
         h('span', { class: 'quiz-mark' }));
       b.addEventListener('click', () => choose(oi));
       optsEl.append(b);

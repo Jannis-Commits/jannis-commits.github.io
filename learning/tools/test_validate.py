@@ -93,6 +93,25 @@ class MutationTests(unittest.TestCase):
         self.assertFalse(rep.failed, self.all_errors(rep))
         self.assertEqual(rep.counts()["SKIP"], 1)
 
+    def _set_status(self, status):
+        cat = os.path.join(self.root, "catalog.json")
+        with open(cat, encoding="utf-8") as fh:
+            data = json.load(fh)
+        data[0]["status"] = status
+        with open(cat, "w", encoding="utf-8") as fh:
+            json.dump(data, fh)
+        os.remove(os.path.join(self.root, "fixture", "course.json"))
+
+    def test_missing_course_json_is_only_a_warning_for_stubs(self):
+        self._set_status("stub")
+        rep = self.validate()
+        self.assertFalse(rep.failed, self.all_errors(rep))
+        self.assertTrue(any("no course.json yet" in w for w in rep.global_warnings))
+
+    def test_missing_course_json_fails_for_full_courses(self):
+        self._set_status("full")
+        self.assertIn("not found", self.all_errors(self.validate()))
+
     def test_orphan_lesson_file(self):
         with open(os.path.join(self.chapter, "99-orphan.md"), "w") as fh:
             fh.write("---\ntitle: x\ntype: reading\n---\nhi")

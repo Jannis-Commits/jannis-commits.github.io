@@ -64,7 +64,7 @@ export function renderQuestMap(el, { course, progress = {}, currentKey = null, m
       progressBar({ value: doneCount, max: flat.length || 1, cls: 'bar-course', label: 'Course progress' }),
       h('span', { class: 'map-count' }, `${doneCount} of ${flat.length} lessons`),
       current ? h('button', { class: 'btn btn-gold', type: 'button', onClick: () => onOpenLesson && onOpenLesson(current.key) },
-        icon('play'), h('span', { class: 'btn-label' }, doneCount ? 'Continue quest' : 'Begin quest')) : h('span', { class: 'chip chip-done' }, icon('trophy'), 'Quest complete')),
+        icon('play'), h('span', { class: 'btn-label' }, doneCount ? 'Continue quest' : 'Begin quest')) : h('span', { class: 'chip chip-done' }, icon('trophy'), course.status === 'stub' || course.status === 'soon' ? 'Regions cleared' : 'Quest complete')),
     pcCount ? h('p', { class: 'map-note' }, platformBadge('pc', { short: true }),
       `${pcCount} lesson${pcCount === 1 ? '' : 's'} here run only with the PyQuest PC server. You can still read them.`) : null);
   el.append(head);

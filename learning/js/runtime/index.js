@@ -25,6 +25,10 @@ async function detectServer() {
     try { return new URLSearchParams(globalThis.location?.search || "").get("runtime"); } catch { return null; }
   })();
   if (forced === "pyodide") return null;
+  // The PC server is plain http (a https page may not call it) and never lives on file:// pages, so on the
+  // online site (https://...github.io) skip the probe: no pointless request, no 404 in the console.
+  const proto = globalThis.location?.protocol;
+  if (forced !== "server" && proto !== "http:") return null;
   const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
   const timer = ctl ? setTimeout(() => ctl.abort(), HEALTH_TIMEOUT_MS) : null;
   try {

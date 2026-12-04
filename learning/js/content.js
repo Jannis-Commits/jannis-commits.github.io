@@ -8,9 +8,11 @@
 // Extras: parseLessonText(text) (pure raw parser, twin of tools/lessonfmt.py), normalizeOutput(s),
 //         lessonKey(), clearContentCache(), setContentBase(url).
 //
+// Code fences are highlighted with .syn-* classes (colours: --syn-* variables, rules in css/app.css).
+//
 // All URLs are relative to the page (the site lives at /learning/ on GitHub Pages and at / on the PC server).
 import { Marked } from "../vendor/marked.esm.js";
-import { highlightPythonHtml, synCss } from "../vendor/codemirror.js";
+import { highlightPythonHtml } from "../vendor/codemirror.js";
 
 let CONTENT_BASE = "courses/";
 export function setContentBase(base) {
@@ -62,16 +64,6 @@ export async function loadCourse(id) {
 
 // ---------------------------------------------------------------------------- markdown
 
-let stylesInjected = false;
-function ensureSyntaxStyles() {
-  if (stylesInjected || typeof document === "undefined") return;
-  stylesInjected = true;
-  const el = document.createElement("style");
-  el.id = "pq-syntax-styles";
-  el.textContent = synCss();
-  document.head.appendChild(el);
-}
-
 const escapeHtml = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 const md = new Marked({
@@ -81,7 +73,6 @@ const md = new Marked({
     code({ text, lang }) {
       const language = (lang || "").trim().split(/\s+/)[0].toLowerCase();
       if (language === "python" || language === "py") {
-        ensureSyntaxStyles();
         return `<pre class="code-block" data-lang="python"><code class="language-python">${highlightPythonHtml(text)}</code></pre>\n`;
       }
       const cls = language ? ` class="language-${escapeHtml(language)}"` : "";
@@ -100,6 +91,15 @@ export function renderMarkdown(src) {
   if (src == null || String(src).trim() === "") return "";
   return md.parse(String(src), { async: false });
 }
+
+/** Inline Markdown (no wrapping <p>), used for quiz options. */
+export function renderInline(src) {
+  if (src == null || String(src).trim() === "") return "";
+  return md.parseInline(String(src), { async: false });
+}
+
+/** Python source -> highlighted HTML (spans with .syn-* classes), for use inside <pre><code>. */
+export const highlightCode = highlightPythonHtml;
 
 /** Same normalisation as the harness uses for `check: stdout` (use it to compare `output` lessons). */
 export function normalizeOutput(text) {
@@ -376,6 +376,7 @@ export async function loadLesson(courseId, chapterId, slug) {
   const flat = course.chapters.flatMap((ch) => ch.lessons);
   const idx = flat.findIndex((l) => l.chapterId === chapterId && l.slug === slug);
   const entry = idx >= 0 ? flat[idx] : null;
+  const chapter = course.chapters.find((ch) => ch.id === chapterId) || null;
 
   const url = `${CONTENT_BASE}${seg(courseId)}/${seg(chapterId)}/${seg(slug)}.md`;
   const text = await fetchCached(url, "text");
@@ -387,6 +388,8 @@ export async function loadLesson(courseId, chapterId, slug) {
   return {
     key: lessonKey(courseId, chapterId, slug),
     courseId, chapterId, slug,
+    courseTitle: course.title || courseId,
+    chapterTitle: chapter ? chapter.title : chapterId,
     title: p.lesson.title || entry?.title || slug,
     type: hasFm("type") ? p.lesson.type : entry?.type || p.lesson.type,
     runtime: hasFm("runtime") ? p.lesson.runtime : entry?.runtime || p.lesson.runtime,
@@ -397,11 +400,13 @@ export async function loadLesson(courseId, chapterId, slug) {
     bodyHtml: renderMarkdown(p.body),
     taskHtml: renderMarkdown(p.task),
     hintsHtml: p.hints.map(renderMarkdown),
+    solutionHtml: p.solution == null ? null : highlightPythonHtml(p.solution),
     starter: p.starter, solution: p.solution, tests: p.tests,
     expected: p.expected, stdin: p.stdin, show: p.show,
     quizzes: p.quizzes.map((q) => ({
       questionHtml: renderMarkdown(q.question),
       options: q.options,
+      optionsHtml: q.options.map(renderInline),
       answer: q.answer,
       explanationHtml: renderMarkdown(q.explanation),
     })),

@@ -184,7 +184,7 @@ export function renderLesson(el, opts = {}) {
         if (!ok) return;
         revealBtn.hidden = true;
         holder.hidden = false;
-        holder.append(h('pre', { class: 'solution-code' }, h('code', null, lesson.solution)));
+        holder.append(h('pre', { class: 'solution-code' }, lesson.solutionHtml ? h('code', { class: 'language-python', html: lesson.solutionHtml }) : h('code', null, lesson.solution)));
         if (isCode) {
           holder.append(button({
             label: 'Copy into editor', icon: 'copy', kind: 'secondary', cls: 'btn-sm',

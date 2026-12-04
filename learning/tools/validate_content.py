@@ -11,6 +11,8 @@ Checks
   * front matter is valid, every chapter ends with a boss, every quiz question has exactly one '*'
   * every `code` lesson: the solution must PASS in check mode and the starter must FAIL
     (unless check is manual/none); `output` lessons: running `show` must print `expected`
+  * catalog courses with status stub/soon and no course.json yet are only a warning (app shows "Coming soon");
+    status full requires a course.json
   * lessons that need modules which are not installed (e.g. pygame for runtime: pc) are SKIPPED
 Exit code: 0 = everything passed (skips allowed), 1 = at least one failure.
 """
@@ -296,6 +298,10 @@ def validate_course(root, entry, report, timeout, run=run_harness, execute=True)
     cid = entry["id"]
     course_dir = os.path.join(root, cid)
     course_json = os.path.join(course_dir, "course.json")
+    if entry.get("status") in ("stub", "soon") and not os.path.exists(course_json):
+        # Placeholder course: the app shows it as "Coming soon" until its course.json is written.
+        report.global_warnings.append("[%s] no course.json yet (status %r): course is shown as 'Coming soon'" % (cid, entry.get("status")))
+        return
     errs = []
     course = _read_json(course_json, errs, "course.json of %r" % cid)
     for e in errs:
@@ -312,6 +318,9 @@ def validate_course(root, entry, report, timeout, run=run_harness, execute=True)
     if not isinstance(chapters, list) or not chapters:
         report.global_errors.append(prefix + "course.json has no chapters")
         return
+    planned = entry.get("chapterCount")
+    if isinstance(planned, int) and len(chapters) != planned:
+        report.global_warnings.append(prefix + "course has %d of %d planned chapters (catalog chapterCount)" % (len(chapters), planned))
 
     listed_dirs = set()
     seen_chapters = set()

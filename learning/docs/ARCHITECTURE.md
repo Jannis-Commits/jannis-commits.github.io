@@ -26,7 +26,6 @@ learning/
     state.js           progress (localStorage) + export/import
     gamify.js          XP → level, titles, streak, achievements
     content.js         loadCatalog(), loadCourse(id), loadLesson(courseId, chapterId, slug), renderMarkdown(md)
-    mock.js            mock data in the exact content.js shapes (used only while building UI)
     runtime/
       index.js         initRuntime(), getMode(), execute()
       pyodide-runtime.js, pyodide-worker.js
@@ -59,10 +58,12 @@ learning/
     "platform": "any",          // any | pc | mixed
     "status": "full",           // full | stub | soon
     "difficulty": "beginner",   // beginner | intermediate | advanced
-    "order": 1
+    "order": 1,
+    "chapterCount": 11          // optional: planned number of chapters. While course.json has fewer, the app treats a "full" course as a preview (no "course complete")
   }
 ]
 ```
+`status`: `full` = complete course, `stub` = preview (first chapter only), `soon` = not playable. A catalog course whose `course.json` does not exist yet is shown as **Coming soon** (the validator only warns for `stub`/`soon`, and requires the file for `full`). The app fetches `course.json` lazily (the full course and courses the learner has progress in; others when opened), so a missing file never causes console noise on the home page.
 
 ### `courses/<courseId>/course.json`
 ```json
@@ -156,14 +157,18 @@ Lesson types:
 ```js
 {
   key, courseId, chapterId, slug,
+  courseTitle, chapterTitle,                          // from course.json (used for breadcrumbs)
   title, type, runtime, check, xp, gui, boss,
   bodyHtml, taskHtml, hintsHtml: [String],
+  solutionHtml,                                       // syntax-highlighted solution (HTML) or null
   starter, solution, tests, expected, stdin, show,   // strings or null
-  quizzes: [{ questionHtml, options: [String], answer: Number, explanationHtml }],
+  quizzes: [{ questionHtml, options: [String], optionsHtml: [String], answer: Number, explanationHtml }],
   prev: {key, title} | null, next: {key, title} | null
 }
 ```
-`loadCatalog()` returns the catalog array sorted by `order`. `loadCourse(id)` returns course.json, with each lesson enriched with `key`. `renderMarkdown(md)` returns HTML (marked + syntax highlighting for ```python fences, using the CodeMirror Python highlighter).
+`loadCatalog()` returns the catalog array sorted by `order`. `loadCourse(id)` returns course.json, with each lesson enriched with `key`. `renderMarkdown(md)` returns HTML (marked + syntax highlighting for ```python fences, using the CodeMirror Python highlighter). `quizzes[].options` are the raw Markdown strings; `optionsHtml` is the same list rendered as inline HTML (the quiz UI uses it). `renderInline(md)`, `highlightCode(src)` and `normalizeOutput(s)` are exported too.
+
+**Syntax highlighting** uses the `.syn-*` classes everywhere (editor, rendered code fences, revealed solution). The colours come from the `--syn-*` variables in `css/tokens.css`; the rules live in `css/app.css`. (`.tok-*` classes are not used.)
 
 ## Harness (`js/runtime/harness.py`), the single grader
 
@@ -247,14 +252,63 @@ localStorage key `pyquest-save`:
   version: 1,
   createdAt: ISOString,
   xp: 0,
-  streak: { current: 0, best: 0, lastDay: "YYYY-MM-DD" | null },
-  lessons: { "<key>": { done: true, completedAt, attempts, xp } },
-  code: { "<key>": "draft source" },
+  streak: { current: 0, best: 0, lastDay: "YYYY-MM-DD" | null },   // lastDay = LOCAL calendar day
+  lessons: { "<key>": { done: true, completedAt, attempts, xp,
+                        boss?, hinted?, peeked?, errored? } },        // optional flags, see below
+  code: { "<key>": "draft source (or the typed answer of an output lesson)" },
   achievements: { "<id>": ISOString },
   settings: { fontSize: 15, sound: false }
 }
 ```
-`SAVE_VERSION` + `MIGRATIONS` follow the same pattern as `TechGame/js/state.js`. Export code: `"PYQ1:" + base64(utf8(JSON))`. Import validates, migrates and replaces.
+`lessons[key]` also exists with `done: false` once the learner has attempted or asked for help. Optional flags: `boss` (the lesson is a boss), `hinted` (a hint was revealed), `peeked` (the solution was revealed, so the lesson gave half XP), `errored` (the code crashed at least once; used for the "first error fixed" achievement).
+
+`SAVE_VERSION` + `MIGRATIONS` follow the same pattern as `TechGame/js/state.js`. Saves happen on every change (drafts are debounced by 500 ms and flushed on `pagehide`). Export code: `"PYQ1:" + base64(utf8(JSON))` (unicode safe). `importCode()` validates (type checks, version not newer than `SAVE_VERSION`), sanitizes, migrates and replaces the current progress; invalid codes throw an `Error` with a readable message and leave the current progress untouched.
+
+State API: `getState()`, `save()`, `scheduleSave()`, `getDraft/setDraft`, `lessonEntry`, `isDone`, `progressMap()` (`{key:{done}}`), `markAttempt`, `markError`, `markHint`, `markSolution`, `setSettings`, `exportCode`, `parseExportCode`, `importCode`, `resetState`, `localDay`.
+
+## Game rules (`js/gamify.js`)
+
+Pure functions over the state object (no DOM, no storage):
+```js
+getStats(state, { lessonsTotal })  // -> stats (below)
+getAchievements(state)             // -> [{ id, title, description, icon, unlockedAt: ISO | null }]
+completeLesson(state, lesson, { usedHints, usedSolution, mode, chapterKeys?, courseKeys?, now? })
+  // -> { xpGained, levelUp?: { level, title, previousTitle }, newAchievements: [achievement] }   (mutates state; the caller saves)
+levelInfo(xp)                      // -> { level, title, minXp, nextXp, xpInLevel, xpForLevel }
+```
+- **Levels**: level n starts at `50 * n * (n - 1)` XP (0, 100, 300, 600, 1000 ...). Titles: Novice Scripter, Apprentice Coder, Rune Reader, Loop Walker, Function Smith, Class Knight, Module Mage, Code Warlock, Master of Modules, Archmage of Python, Grand Sorcerer of Syntax, Legend of the Guild (level 12 and above).
+- **XP**: the lesson's `xp`. If the solution was revealed before completing (`peeked`), half (rounded down, at least 1). Completing a lesson again gives 0 XP and changes nothing.
+- **Streak**: completing a lesson on a new local day: the day after `lastDay` gives `current + 1`, a longer gap restarts at 1; the same day changes nothing. `getStats` shows the streak as 0 once `lastDay` is older than yesterday (`best` is kept), and `activeToday` tells whether today already counts.
+- **Achievements** (13): `first-lesson`, `first-boss`, `streak-3`, `streak-7`, `streak-30`, `first-chapter` (all lessons of `chapterKeys` done), `first-course` (all of `courseKeys` done; main.js only passes it for a complete `full` course), `xp-100`, `xp-1000`, `no-hints` (boss without hints and solution), `first-error-fixed` (a code lesson passed after its code crashed), `night-owl` (completed between 00:00 and 05:00 local time), `pc-server` (code lesson completed with `mode === "server"`).
+
+`stats` (top bar and profile):
+```js
+{ level, title, xp, xpInLevel, xpForLevel,
+  streak: { current, best, activeToday },
+  lessonsDone, lessonsTotal?, bossesDone,
+  ladder: [{ level, title, minXp }] }
+```
+`lessonsTotal` is the number of lessons in the loaded courses (the full course plus any course the learner has progress in).
+
+## UI modules (`js/ui/*.js`)
+
+Pure renderers; `js/main.js` supplies data and callbacks.
+- `renderCatalog(el, { catalog, progressByCourse: {id:{done,total,nextTitle?}}, mode, onOpenCourse })`
+- `renderQuestMap(el, { course, progress: {key:{done}}, currentKey?, mode, onOpenLesson(key) })`. `course` = course.json merged with its catalog entry (`icon`, `accent`, `tagline`, `status`).
+- `renderLesson(el, { lesson, mode, canRun, savedCode, done, fontSize?, onRun(code, stdin), onSubmit(codeOrAnswer, stdin), onStop(), onCodeChange(code), onComplete(), onRevealHint(i), onRevealSolution(), onNext(), onPrev?() })` returns a controller: `setRunning`, `setStatus`, `appendOutput(stream, text)`, `clearOutput`, `showResult(res, { mode: 'run'|'check' })`, `markComplete({ xpGained })`, `setCanRun`, `getCode`, `setCode`, `showTab`, `ready`, `destroy`.
+  - **`output` lessons**: `onSubmit` receives the **typed answer as its first argument** (and `''` as stdin). The integrator compares `normalizeOutput(answer) === normalizeOutput(lesson.expected)` and calls `showResult({ ok }, { mode: 'check' })`, then completes the lesson if `ok`.
+  - `quiz` and `reading` lessons call `onComplete`, and so do `manual`/`none` code lessons ("It works!"). For `code` lessons with a check, main.js calls `markComplete` (through `complete()`) after a passing Submit.
+  - `savedCode` / `onCodeChange` carry the draft; for output lessons they carry the typed answer.
+- `renderProfile(el, { stats, achievements, onExport(), onImport(code), onReset(), settings, onSettings(s) })`; `onImport` may return `{ ok: false, error }`.
+- `components.renderTopbar(el, { stats, mode, modeInfo, active })` returns `{ update(stats), setMode, setActive }`. `toast.js`: `toast`, `xpToast(n)`, `celebrateLevelUp({ level, title, previousTitle })`, `celebrateAchievement({ title, description, icon })`.
+
+## Integration rules (`js/main.js`)
+
+- **Run** = `execute({ mode: 'run', code, stdin, check, tests, expected })`, streaming into the console. **Submit** = `mode: 'check'` with the lesson's `check/tests/expected`. GUI lessons add `gui: true`, and `as_main: false` in check mode. An error's traceback is shown once, from `result.error` (it is not repeated in `stderr`). On a pass: complete, XP toast, level-up and achievement celebrations, `markComplete`.
+- **Unlocking**: lessons unlock in order per course (all earlier lessons of the course must be done). Opening a locked lesson by URL redirects to the course map with a toast. The first unfinished lesson is "current". Online, `runtime: pc` lessons can be opened and read but Run/Submit are disabled (`canRun`), so they block progress until the learner uses the PC server.
+- `warmup()` (Pyodide preload) starts when a code lesson opens in Pyodide mode.
+- Mode detection (`runtime/index.js`) only probes `api/health` on `http:` pages, so the https online site makes no request and logs no 404. On a plain static http server the probe 404 is expected.
+- Dev query switches: `?runtime=pyodide|server`, `?pyodide=<base url>`, `?content=<courses base>` (for example `tools/fixtures/courses`).
 
 ## Reserved for later
 - `/api/ai` AI tutor on the PC server (OpenAI-compatible: local Ollama/LM Studio or OpenRouter, key only in a server-side config file). The lesson view keeps a slot for a "Ask the Oracle" button.

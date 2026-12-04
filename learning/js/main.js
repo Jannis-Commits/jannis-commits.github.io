@@ -1,8 +1,8 @@
-// PyQuest boot. For now it runs on MOCK data (js/mock.js) so every route is browsable.
-// Integration phase: replace the `data` and `game` objects below with content.js, state.js,
-// gamify.js and runtime/index.js. The UI modules do not change.
+// PyQuest boot: wires content (content.js), progress (state.js), game rules (gamify.js) and the code runtime
+// (runtime/index.js) to the UI modules in js/ui/. The UI modules are pure renderers with callbacks.
 //
-// Dev switches: ?mode=server shows the "PC server" look and unlocks pc lessons.
+// Dev switches (URL query): ?runtime=pyodide|server  force a runtime,  ?pyodide=<base>  Pyodide base URL,
+//                           ?content=<base>          load courses from another folder (e.g. tools/fixtures/courses).
 import { renderTopbar, h, clear, mascot, button } from './ui/components.js';
 import { renderCatalog } from './ui/catalog.js';
 import { renderQuestMap } from './ui/questmap.js';
@@ -10,37 +10,49 @@ import { renderLesson } from './ui/lesson.js';
 import { renderProfile } from './ui/profile.js';
 import { toast, xpToast, celebrateLevelUp, celebrateAchievement } from './ui/toast.js';
 import { startRouter, navigate, hrefs } from './router.js';
-import * as mock from './mock.js';
-
-/* ------------------------------------------------ data + game (mock for now) */
-
-const data = { loadCatalog: mock.loadCatalog, loadCourse: mock.loadCourse, loadLesson: mock.loadLesson };
+import { loadCatalog, loadCourse, loadLesson, normalizeOutput, setContentBase } from './content.js';
+import * as store from './state.js';
+import { completeLesson, getStats, getAchievements } from './gamify.js';
+import { initRuntime, getMode, getInfo, canRun, execute, warmup } from './runtime/index.js';
 
 const params = new URLSearchParams(location.search);
-const mode = params.get('mode') === 'server' ? 'server' : 'pyodide';
-const modeInfo = mode === 'server' ? { python: '3.12.4' } : { python: '3.14 (Pyodide)' };
-const canRun = (lesson) => !(lesson.runtime === 'pc' && mode === 'pyodide');
+if (params.get('content')) setContentBase(params.get('content'));
 
-const game = {
-  xp: 340,
-  streak: { current: 6, best: 9, activeToday: true },
-  progress: mock.makeMockProgress(),
-  achievements: mock.makeMockAchievements(),
-  drafts: {},
-  settings: { fontSize: 15, sound: false },
-  hintsUsed: {},
-};
+/* --------------------------------------------------------------- courses */
 
-let courseCache = null;
-async function pythonBasics() { return courseCache || (courseCache = await data.loadCourse('python-basics')); }
+const courseCache = new Map();   // id -> merged course (catalog fields + course.json)
+const missingCourses = new Set(); // ids whose course.json could not be loaded (not written yet)
+let catalogCache = null;
 
-async function currentStats() {
-  const c = await pythonBasics();
-  const flat = c.chapters.flatMap((ch) => ch.lessons);
-  const lessonsDone = flat.filter((l) => game.progress[l.key] && game.progress[l.key].done).length;
-  const bossesDone = flat.filter((l) => l.boss && game.progress[l.key] && game.progress[l.key].done).length;
-  return mock.statsFor({ xp: game.xp, streak: game.streak, lessonsDone, lessonsTotal: flat.length, bossesDone });
+async function getCatalog() {
+  if (!catalogCache) catalogCache = await loadCatalog();
+  return catalogCache;
 }
+
+/** course.json merged with its catalog entry (icon, accent, tagline, status ...). Throws if course.json is missing. */
+async function getCourse(id) {
+  if (courseCache.has(id)) return courseCache.get(id);
+  const entry = (await getCatalog()).find((c) => c.id === id) || {};
+  let course;
+  try { course = await loadCourse(id); } catch (e) { missingCourses.add(id); throw e; }
+  const merged = { ...entry, ...course };
+  // A full course whose chapters are not all written yet behaves like a preview (no "course complete").
+  if (entry.status === 'full' && entry.chapterCount && course.chapters.length < entry.chapterCount) merged.status = 'stub';
+  courseCache.set(id, merged);
+  return merged;
+}
+
+const flatLessons = (course) => course.chapters.flatMap((ch) => ch.lessons);
+const hasProgress = (courseId) => Object.keys(store.getState().lessons).some((k) => k.startsWith(courseId + '/') && store.getState().lessons[k].done);
+
+/** Courses are fetched lazily: the full course and any course the learner has progress in. Stubs are fetched when opened. */
+async function loadKnownCourses() {
+  const catalog = await getCatalog();
+  await Promise.all(catalog.filter((c) => c.status === 'full' || hasProgress(c.id)).map((c) => getCourse(c.id).catch(() => null)));
+}
+
+const lessonsTotal = () => [...courseCache.values()].reduce((n, c) => n + flatLessons(c).length, 0);
+const currentStats = () => getStats(store.getState(), { lessonsTotal: lessonsTotal() });
 
 /* ------------------------------------------------------------------ shell */
 
@@ -49,9 +61,9 @@ const viewEl = document.getElementById('view');
 const appEl = document.getElementById('app');
 let topbar = null;
 
-async function refreshTopbar() {
-  const s = await currentStats();
-  if (!topbar) topbar = renderTopbar(topbarEl, { stats: s, mode, modeInfo });
+function refreshTopbar() {
+  const s = currentStats();
+  if (!topbar) topbar = renderTopbar(topbarEl, { stats: s, mode: getMode(), modeInfo: getInfo() });
   else topbar.update(s);
   return s;
 }
@@ -63,130 +75,210 @@ function setView(name, title) {
   viewEl.scrollTop = 0;
 }
 
-/* ----------------------------------------------------------------- routes */
-
-async function homeRoute() {
-  setView('home', 'Quests');
-  clear(viewEl);
-  const catalog = await data.loadCatalog();
-  const progressByCourse = {};
-  for (const c of catalog) {
-    const course = await data.loadCourse(c.id);
-    const flat = course.chapters.flatMap((ch) => ch.lessons);
-    const done = flat.filter((l) => game.progress[l.key] && game.progress[l.key].done).length;
-    const next = flat.find((l) => !(game.progress[l.key] && game.progress[l.key].done));
-    progressByCourse[c.id] = { done, total: flat.length, nextTitle: next && done ? next.title : null };
-  }
-  const root = h('div', { class: 'page' });
-  viewEl.append(root);
-  renderCatalog(root, { catalog, progressByCourse, mode, onOpenCourse: (id) => navigate(hrefs.course(id)) });
-}
-
-async function courseRoute({ courseId }) {
-  const course = await data.loadCourse(courseId);
-  setView('course', course.title);
-  clear(viewEl);
-  const root = h('div', { class: 'page page-map' });
-  viewEl.append(root);
-  renderQuestMap(root, { course, progress: game.progress, mode, onOpenLesson: (key) => navigate(hrefs.lessonKey(key)) });
-}
-
-async function lessonRoute({ courseId, chapterId, slug }) {
-  const lesson = await data.loadLesson(courseId, chapterId, slug);
-  setView('lesson', lesson.title);
-  clear(viewEl);
-  const root = h('div', { class: 'lesson-host' });
-  viewEl.append(root);
-
-  let ctl = null;
-  let timers = [];
-  const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); };
-  const isDone = () => !!(game.progress[lesson.key] && game.progress[lesson.key].done);
-
-  async function complete() {
-    if (isDone()) return;
-    const before = await currentStats();
-    game.progress[lesson.key] = { done: true };
-    game.xp += lesson.xp || 0;
-    const after = await refreshTopbar();
-    ctl.markComplete({ xpGained: lesson.xp || 0 });
-    xpToast(lesson.xp || 0);
-    if (after.level > before.level) await celebrateLevelUp({ level: after.level, title: after.title, previousTitle: before.title });
-    const noHints = lesson.boss && !game.hintsUsed[lesson.key];
-    const pure = game.achievements.find((a) => a.id === 'no-hints');
-    if (noHints && pure && !pure.unlockedAt) { pure.unlockedAt = new Date().toISOString(); await celebrateAchievement(pure); }
-  }
-
-  function simulate(code, stdin, isCheck) {
-    ctl.clearOutput();
-    ctl.setRunning(true);
-    ctl.setStatus(mode === 'server' ? 'Running on your PC...' : 'Loading Python...');
-    const res = mock.mockExecute({ code, stdin, check: lesson.check, tests: lesson.tests, expected: lesson.expected, lesson });
-    later(() => ctl.setStatus('Running...'), 350);
-    let t = 600;
-    for (const line of (res.stdout || '').split('\n').filter((l, i, a) => l || i < a.length - 1)) { later(() => ctl.appendOutput('stdout', line + '\n'), t); t += 160; }
-    later(() => {
-      ctl.setRunning(false);
-      ctl.setStatus('');
-      ctl.showResult(res, { mode: isCheck ? 'check' : 'run' });
-      if (isCheck && res.ok) complete();
-    }, t + 200);
-  }
-
-  ctl = renderLesson(root, {
-    lesson, mode, canRun: canRun(lesson), savedCode: game.drafts[lesson.key] ?? null, done: isDone(), fontSize: game.settings.fontSize,
-    onRun: (code, stdin) => simulate(code, stdin, false),
-    onSubmit: (code, stdin) => {
-      if (lesson.type === 'output') {
-        const ok = mock.checkAnswer(code, lesson.expected);
-        ctl.showResult({ ok }, { mode: 'check' });
-        if (ok) complete();
-      } else simulate(code, stdin, true);
-    },
-    onStop: () => { timers.forEach(clearTimeout); timers = []; ctl.setRunning(false); ctl.setStatus(''); ctl.appendOutput('stderr', 'Stopped.\n'); },
-    onCodeChange: (code) => { game.drafts[lesson.key] = code; },
-    onComplete: complete,
-    onRevealHint: () => { game.hintsUsed[lesson.key] = true; },
-    onRevealSolution: () => { game.hintsUsed[lesson.key] = true; },
-    onNext: () => lesson.next && navigate(hrefs.lessonKey(lesson.next.key)),
-  });
-
-  return () => { timers.forEach(clearTimeout); ctl.destroy(); };
-}
-
-async function profileRoute() {
-  setView('profile', 'Hero');
-  clear(viewEl);
-  const stats = await currentStats();
-  const root = h('div', { class: 'page page-profile' });
-  viewEl.append(root);
-  renderProfile(root, {
-    stats, achievements: game.achievements, settings: game.settings,
-    onSettings: (s) => { game.settings = s; },
-    onExport: () => 'PYQ1:' + btoa(JSON.stringify({ xp: game.xp, mock: true })),
-    onImport: (code) => { if (!/^PYQ1:/.test(code)) return { ok: false, error: 'That does not look like a PyQuest save code.' }; toast('Imported (mock).', { kind: 'success' }); },
-    onReset: async () => { game.xp = 0; game.progress = {}; game.streak = { current: 0, best: 0, activeToday: false }; await refreshTopbar(); toast('Progress erased (mock).', { kind: 'info' }); navigate(hrefs.home()); },
-  });
-}
-
-function notFound() {
+function notFound(message = 'That page is not on the map.', title = 'This path leads nowhere') {
   setView('home', 'Not found');
   clear(viewEl);
-  viewEl.append(h('div', { class: 'page notfound' }, mascot({ mood: 'oops', size: 120 }), h('h1', null, 'This path leads nowhere'),
-    h('p', null, 'That page is not on the map.'), button({ label: 'Back to the quests', kind: 'gold', onClick: () => navigate(hrefs.home()) })));
+  viewEl.append(h('div', { class: 'page notfound' }, mascot({ mood: 'oops', size: 120 }), h('h1', null, title),
+    h('p', null, message), button({ label: 'Back to the quests', kind: 'gold', onClick: () => navigate(hrefs.home()) })));
+}
+
+function comingSoon(entry) {
+  setView('home', entry.title || 'Coming soon');
+  clear(viewEl);
+  viewEl.append(h('div', { class: 'page notfound coming-soon' }, mascot({ mood: 'think', size: 120 }),
+    h('h1', null, `${entry.title || 'This course'}: coming soon`),
+    h('p', null, 'The map for this course is still being charted. Check back soon, adventurer.'),
+    button({ label: 'Back to the quests', kind: 'gold', onClick: () => navigate(hrefs.home()) })));
 }
 
 function onError(e) {
   console.error(e);
   clear(viewEl);
-  viewEl.append(h('div', { class: 'page notfound' }, mascot({ mood: 'oops', size: 120 }), h('h1', null, 'Something broke'), h('p', null, String(e && e.message || e)),
+  viewEl.append(h('div', { class: 'page notfound' }, mascot({ mood: 'oops', size: 120 }), h('h1', null, 'Something broke'), h('p', null, String((e && e.message) || e)),
     button({ label: 'Back to the quests', kind: 'gold', onClick: () => navigate(hrefs.home()) })));
+}
+
+/* ----------------------------------------------------------------- routes */
+
+async function homeRoute() {
+  setView('home', 'Quests');
+  clear(viewEl);
+  const catalog = await getCatalog();
+  await loadKnownCourses();
+  const progress = store.progressMap();
+  const progressByCourse = {};
+  const shown = catalog.map((c) => {
+    const course = courseCache.get(c.id);
+    const flat = course ? flatLessons(course) : [];
+    const done = flat.filter((l) => progress[l.key] && progress[l.key].done).length;
+    const next = flat.find((l) => !(progress[l.key] && progress[l.key].done));
+    progressByCourse[c.id] = { done, total: flat.length, nextTitle: next && done ? next.title : null };
+    // A course whose course.json is missing is shown as "Coming soon".
+    return missingCourses.has(c.id) ? { ...c, status: 'soon' } : c;
+  });
+  const root = h('div', { class: 'page' });
+  viewEl.append(root);
+  renderCatalog(root, { catalog: shown, progressByCourse, mode: getMode(), onOpenCourse: (id) => navigate(hrefs.course(id)) });
+}
+
+async function courseRoute({ courseId }) {
+  let course;
+  try { course = await getCourse(courseId); } catch (e) {
+    const entry = (await getCatalog()).find((c) => c.id === courseId);
+    if (!entry) return notFound('There is no such course.');
+    console.warn(`[PyQuest] course "${courseId}" has no course.json yet`);
+    return comingSoon(entry);
+  }
+  setView('course', course.title);
+  clear(viewEl);
+  const root = h('div', { class: 'page page-map' });
+  viewEl.append(root);
+  renderQuestMap(root, { course, progress: store.progressMap(), mode: getMode(), onOpenLesson: (key) => navigate(hrefs.lessonKey(key)) });
+}
+
+/** Request for the harness (docs/ARCHITECTURE.md). GUI lessons are imported, not run as __main__, when checked. */
+function buildRequest(lesson, code, stdin, isCheck) {
+  const req = { mode: isCheck ? 'check' : 'run', code, stdin: stdin || '', check: lesson.check, tests: lesson.tests, expected: lesson.expected };
+  if (lesson.gui) { req.gui = true; req.as_main = !isCheck; }
+  return req;
+}
+
+async function lessonRoute({ courseId, chapterId, slug }) {
+  let lesson, course;
+  try {
+    course = await getCourse(courseId);
+    lesson = await loadLesson(courseId, chapterId, slug);
+  } catch (e) {
+    console.warn('[PyQuest] cannot open lesson', e);
+    return notFound('That lesson is not on the map.');
+  }
+  const key = lesson.key;
+  const flat = flatLessons(course);
+  const idx = flat.findIndex((l) => l.key === key);
+  if (idx < 0) return notFound('That lesson is not on the map.');
+  // Lessons unlock in order: every earlier lesson of the course must be done.
+  const blocker = flat.slice(0, idx).find((l) => !store.isDone(l.key));
+  if (blocker && !store.isDone(key)) {
+    toast(`Finish "${blocker.title}" first.`, { kind: 'info', icon: 'lock' });
+    navigate(hrefs.course(courseId));
+    return;
+  }
+
+  setView('lesson', lesson.title);
+  clear(viewEl);
+  const root = h('div', { class: 'lesson-host' });
+  viewEl.append(root);
+
+  const chapter = course.chapters.find((ch) => ch.id === chapterId);
+  const chapterKeys = chapter ? chapter.lessons.map((l) => l.key) : [];
+  const courseKeys = course.status === 'full' ? flat.map((l) => l.key) : undefined;
+  const entry = () => store.lessonEntry(key) || {};
+  let ctl = null;
+  let active = null;      // the running execute() handle
+  let completing = false;
+  let alive = true;
+
+  async function complete() {
+    if (completing || store.isDone(key)) return;
+    completing = true;
+    const res = completeLesson(store.getState(), lesson, {
+      usedHints: !!entry().hinted, usedSolution: !!entry().peeked, mode: getMode(), chapterKeys, courseKeys,
+    });
+    store.save();
+    refreshTopbar();
+    if (alive) ctl.markComplete({ xpGained: res.xpGained });
+    if (res.xpGained) xpToast(res.xpGained);
+    if (res.levelUp) await celebrateLevelUp(res.levelUp);
+    for (const a of res.newAchievements) await celebrateAchievement(a);
+  }
+
+  async function runCode(code, stdin, isCheck) {
+    ctl.clearOutput();
+    ctl.setRunning(true);
+    ctl.setStatus(getMode() === 'server' ? 'Running on your PC...' : '');
+    const run = execute(buildRequest(lesson, code, stdin, isCheck), {
+      onOutput: (stream, text) => ctl.appendOutput(stream, text),
+      onStatus: (text) => ctl.setStatus(text),
+    });
+    active = run;
+    const res = await run.result;
+    if (!alive || active !== run) return;
+    active = null;
+    ctl.setRunning(false);
+    ctl.setStatus('');
+    const errType = res.error && res.error.type;
+    if (res.error && errType !== 'Stopped' && errType !== 'HarnessError') store.markError(key);
+    if (errType === 'Stopped') { ctl.appendOutput('stderr', 'Stopped.\n'); return; }
+    ctl.showResult(res, { mode: isCheck ? 'check' : 'run' });
+    if (isCheck) {
+      if (!store.isDone(key)) store.markAttempt(key);
+      if (res.ok) await complete();
+    }
+  }
+
+  function checkAnswer(answer) {
+    const ok = normalizeOutput(answer) === normalizeOutput(lesson.expected);
+    ctl.showResult({ ok }, { mode: 'check' });
+    if (!store.isDone(key)) store.markAttempt(key);
+    if (ok) complete();
+  }
+
+  ctl = renderLesson(root, {
+    lesson, mode: getMode(), canRun: canRun(lesson), savedCode: store.getDraft(key), done: store.isDone(key), fontSize: store.getState().settings.fontSize,
+    onRun: (code, stdin) => runCode(code, stdin, false),
+    onSubmit: (codeOrAnswer, stdin) => (lesson.type === 'output' ? checkAnswer(codeOrAnswer) : runCode(codeOrAnswer, stdin, true)),
+    onStop: () => { if (active) active.stop(); },
+    onCodeChange: (code) => store.setDraft(key, code),
+    onComplete: complete,
+    onRevealHint: () => { if (!store.isDone(key)) store.markHint(key); },
+    onRevealSolution: () => { if (!store.isDone(key)) store.markSolution(key); },
+    onNext: () => lesson.next && navigate(hrefs.lessonKey(lesson.next.key)),
+  });
+
+  // Start loading Pyodide while the learner reads.
+  if (lesson.type === 'code' && canRun(lesson) && getMode() === 'pyodide') warmup().catch(() => {});
+
+  return () => {
+    alive = false;
+    if (active) active.stop();
+    store.save();
+    ctl.destroy();
+  };
+}
+
+async function profileRoute() {
+  setView('profile', 'Hero');
+  clear(viewEl);
+  await loadKnownCourses();
+  const root = h('div', { class: 'page page-profile' });
+  viewEl.append(root);
+  const state = store.getState();
+  renderProfile(root, {
+    stats: currentStats(), achievements: getAchievements(state), settings: state.settings,
+    onSettings: (s) => store.setSettings(s),
+    onExport: () => store.exportCode(),
+    onImport: async (code) => {
+      try { store.importCode(code); } catch (e) { return { ok: false, error: e.message }; }
+      await loadKnownCourses();
+      refreshTopbar();
+      toast('Progress imported.', { kind: 'success' });
+      navigate(hrefs.profile());
+    },
+    onReset: () => {
+      store.resetState();
+      refreshTopbar();
+      toast('Progress erased. A fresh adventure begins.', { kind: 'info' });
+      navigate(hrefs.home());
+    },
+  });
 }
 
 /* ------------------------------------------------------------------- boot */
 
-await refreshTopbar();
-startRouter({ home: homeRoute, course: courseRoute, lesson: lessonRoute, profile: profileRoute, notFound, error: onError });
+await initRuntime();
+try { await loadKnownCourses(); } catch (e) { console.warn('[PyQuest] could not preload courses', e); }
+refreshTopbar();
+startRouter({ home: homeRoute, course: courseRoute, lesson: lessonRoute, profile: profileRoute, notFound: () => notFound(), error: onError });
 
-// Dev hooks for poking at overlays from the console.
-window.__pq = { toast, celebrateLevelUp, celebrateAchievement, game, mode };
+// Dev hooks for poking at things from the console.
+window.__pq = { toast, celebrateLevelUp, celebrateAchievement, store, mode: getMode() };
