@@ -243,7 +243,7 @@ export function renderTopbar(el, { stats, mode = 'pyodide', modeInfo = null, act
   const emblemSlot = h('a', { class: 'hud-level', href: '#/profile', 'aria-label': 'Open your profile' });
   const flameSlot = h('a', { class: 'hud-streak', href: '#/profile', title: 'Daily streak' });
   const modeSlot = h('span', { class: 'hud-mode' });
-  const hud = h('div', { class: 'hud' }, modeSlot, flameSlot, emblemSlot);
+  const hud = h('div', { class: 'hud' }, flameSlot, emblemSlot);
 
   el.append(brand, nav, hud);
 
@@ -262,7 +262,6 @@ export function renderTopbar(el, { stats, mode = 'pyodide', modeInfo = null, act
     clear(flameSlot).append(flame({ active: lit, size: 26 }), h('span', { class: 'hud-streak-num' }, String(streak)));
     flameSlot.classList.toggle('is-lit', lit);
     flameSlot.setAttribute('aria-label', `${streak} day streak`);
-    clear(modeSlot).append(modeChip(m, mi));
   }
   let cur = { stats, mode, modeInfo };
   paint(stats, mode, modeInfo);

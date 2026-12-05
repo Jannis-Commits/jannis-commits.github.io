@@ -88,7 +88,7 @@ export function createOraclePanel({ getContext, onUse } = {}) {
   const clearBtn = button({ icon: 'trash', kind: 'ghost', cls: 'btn-icon btn-sm o-clear', title: 'Clear the conversation', onClick: () => clearThread() });
   clearBtn.setAttribute('aria-label', 'Clear the conversation');
   const head = h('div', { class: 'o-head' }, mood,
-    h('div', { class: 'o-head-text' }, h('h2', { class: 'o-title' }, 'The Oracle'), modelEl), clearBtn);
+    h('div', { class: 'o-head-text' }, h('h2', { class: 'o-title' }, 'The Oracle')), clearBtn);
 
   const hintBtn = h('button', { class: 'btn btn-oracle o-quick', type: 'button', onClick: () => send('hint') },
     h('span', { class: 'o-emoji', 'aria-hidden': 'true' }, '\u{1F4A1}'), h('span', { class: 'btn-label' }, 'Give me a hint'));
@@ -110,7 +110,7 @@ export function createOraclePanel({ getContext, onUse } = {}) {
   stopBtn.hidden = true;
   const form = h('form', { class: 'o-form', onSubmit: (e) => { e.preventDefault(); submitText(); } }, input, sendBtn, stopBtn);
 
-  const root = h('section', { class: 'oracle-panel', 'aria-label': 'Ask the Oracle' }, head, quick, empty, threadEl, form);
+  const root = h('section', { class: 'oracle-panel', 'aria-label': 'Ask the Oracle' }, head, quick, threadEl, form);
 
   /* ---- rendering ---- */
   function bubble(entry) {
