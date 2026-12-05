@@ -12,6 +12,8 @@ Extras beyond the contract (all optional):
     to ``emit(stream, text)`` (stream is "stdout" or "stderr") instead of the real
     stdout/stderr. The worker in the browser uses this for live streaming.
   * ``execute_json(text, emit=None)`` -> JSON text, handy across the JS/Python boundary.
+  * request field ``interactive`` (bool, default false; only honoured in ``run`` mode, CLI/PC server): when the lines
+    of ``stdin`` are used up, ``input()`` prompts on stdout and reads from the real stdin pipe (no echo).
   * ``normalize_output(text)``: the stdout normalisation used for ``check: stdout``.
 
 Note: the (trimmed) traceback is only reported in ``result["error"]["traceback"]``; it is
@@ -191,15 +193,25 @@ def _write_files(files):
             fh.write(data)
 
 
-def _make_input(stdin, out):
-    """input() replacement: reads a line from *stdin*, echoes it like a terminal."""
+def _make_input(stdin, out, live_stdin=None):
+    """input() replacement: reads a line from *stdin*, echoes it like a terminal.
+
+    With *live_stdin* (interactive run mode: the real stdin pipe), the lines of *stdin* are consumed first;
+    once they are used up the prompt is written to stdout (flushed by the sink) and a line is read from
+    *live_stdin*. That line is not echoed: the UI echoes what the learner typed. EOF raises EOFError.
+    """
 
     def _input(prompt=""):
         if prompt is not None and str(prompt) != "":
             out.write(str(prompt))
         line = stdin.readline()
         if line == "":
-            raise EOFError("EOF when reading a line")
+            if live_stdin is None:
+                raise EOFError("EOF when reading a line")
+            line = live_stdin.readline()
+            if line == "":
+                raise EOFError("EOF when reading a line")
+            return line.rstrip("\n").rstrip("\r")
         line = line.rstrip("\n").rstrip("\r")
         out.write(line + "\n")
         return line
@@ -393,7 +405,10 @@ def _run_user_code(request, result, emit, module):
         _write_files(request.get("files"))
         sys.stdout, sys.stderr = out, err
         sys.stdin = io.StringIO(stdin_text)
-        builtins.input = _make_input(sys.stdin, out)
+        live_stdin = None
+        if request.get("interactive") is True and (request.get("mode") or "run") == "run":
+            live_stdin = saved["stdin"]  # the real stdin pipe of the process (PC server only)
+        builtins.input = _make_input(sys.stdin, out, live_stdin)
         sys.argv = [USER_FILE]
         if cwd not in sys.path:
             sys.path.insert(0, cwd)

@@ -155,6 +155,9 @@ class Run:
         self.id = secrets.token_hex(8)
         self.mode = request.get("mode", "run")
         self.gui = bool(request.get("gui"))
+        # Interactive input() (Run only): the harness reads further input() lines from the stdin pipe.
+        self.interactive = request.get("interactive") is True and self.mode == "run"
+        self.stdin_lock = threading.Lock()
         self.created = time.monotonic()
         self.claimed = False          # an SSE stream attached
         self.cond = threading.Condition()
@@ -173,8 +176,9 @@ class Run:
         self.thread: threading.Thread | None = None
         self.started = time.monotonic()
 
-        if self.gui and self.mode == "run":
-            self.timeout: float | None = None   # GUI run: only Stop ends it
+        if (self.gui or self.interactive) and self.mode == "run":
+            # GUI and interactive runs wait for a person: no timeout, only Stop (or closing the page) ends them.
+            self.timeout: float | None = None
         else:
             self.timeout = _clamp_timeout(request.get("timeout"))
 
@@ -201,7 +205,7 @@ class Run:
             [sys.executable, harness, "request.json", "result.json"],
             cwd=self.tmpdir,
             env=env,
-            stdin=subprocess.DEVNULL,
+            stdin=subprocess.PIPE if self.interactive else subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             bufsize=0,
@@ -260,6 +264,33 @@ class Run:
 
     # -- control -----------------------------------------------------------
 
+    def write_stdin(self, text: str) -> str:
+        """Send one line to an interactive run. Returns "ok", "not_interactive" or "finished"."""
+        if not self.interactive:
+            return "not_interactive"
+        with self.cond:
+            if self.finished or self.proc is None or self.reason is not None:
+                return "finished"
+        with self.stdin_lock:
+            pipe = self.proc.stdin if self.proc is not None else None
+            if pipe is None or pipe.closed:
+                return "finished"
+            try:
+                pipe.write((text + "\n").encode("utf-8"))
+                pipe.flush()
+            except (OSError, ValueError):   # the program already exited (broken pipe)
+                return "finished"
+        return "ok"
+
+    def _close_stdin(self) -> None:
+        with self.stdin_lock:
+            pipe = self.proc.stdin if self.proc is not None else None
+            if pipe is not None:
+                try:
+                    pipe.close()
+                except Exception:
+                    pass
+
     def stop(self, reason: str = "Stopped") -> bool:
         """Kill the run. Returns True if it was still running."""
         with self.cond:
@@ -268,6 +299,8 @@ class Run:
             if self.reason is None:
                 self.reason = reason
         kill_tree(self.proc)
+        if self.interactive:
+            self._close_stdin()
         return True
 
     def _supervise(self) -> None:
@@ -288,6 +321,8 @@ class Run:
             if not IS_WINDOWS:
                 # reap stray grandchildren left in the process group
                 kill_tree(proc)
+            if self.interactive:
+                self._close_stdin()
             for t in readers:
                 t.join(timeout=3)
             result = self._collect_result(proc.returncode)
@@ -556,6 +591,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._api_stream(run_id)
             if action == "stop" and method == "POST":
                 return self._api_stop(run_id)
+            if action == "stdin" and method == "POST":
+                return self._api_stdin(run_id)
         self.close_connection = True
         return self._error(404, "Not found")
 
@@ -604,6 +641,24 @@ class Handler(BaseHTTPRequestHandler):
         if run is None:
             return self._json(404, {"stopped": False, "error": "Unknown run"})
         self._json(200, {"stopped": run.stop("Stopped")})
+
+    def _api_stdin(self, run_id: str):
+        """POST api/run/<id>/stdin {text}: one line for an interactive run's input()."""
+        data = self._read_json_body()
+        if data is None:
+            return
+        text = data.get("text")
+        if not isinstance(text, str):
+            return self._error(400, "text must be a string")
+        run = self.server.registry.get(run_id)
+        if run is None:
+            return self._json(404, {"ok": False, "error": "Unknown run"})
+        status = run.write_stdin(text)
+        if status == "ok":
+            return self._json(200, {"ok": True})
+        if status == "not_interactive":
+            return self._json(409, {"ok": False, "error": "This run is not interactive"})
+        self._json(409, {"ok": False, "error": "The run has finished"})
 
     def _api_stream(self, run_id: str):
         registry = self.server.registry

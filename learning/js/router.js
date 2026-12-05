@@ -3,6 +3,8 @@
 //   #/course/<courseId>                    -> course
 //   #/lesson/<courseId>/<chapterId>/<slug> -> lesson
 //   #/profile                              -> profile
+//   #/practice                             -> practice intro / summary
+//   #/practice/<n>                         -> practice item n (1-based) of the running session
 // Handlers may return a cleanup function (or a promise of one) that runs before the next navigation.
 
 export const hrefs = {
@@ -11,6 +13,7 @@ export const hrefs = {
   lesson: (course, chapter, slug) => `#/lesson/${[course, chapter, slug].map(encodeURIComponent).join('/')}`,
   lessonKey: (key) => `#/lesson/${key.split('/').map(encodeURIComponent).join('/')}`,
   profile: () => '#/profile',
+  practice: (item) => (item ? `#/practice/${Number(item)}` : '#/practice'),
 };
 
 /** Parse a location hash into { name, params }. */
@@ -21,6 +24,11 @@ export function parseRoute(hash = location.hash) {
   if (parts[0] === 'course' && parts[1]) return { name: 'course', params: { courseId: parts[1] } };
   if (parts[0] === 'lesson' && parts.length >= 4) return { name: 'lesson', params: { courseId: parts[1], chapterId: parts[2], slug: parts[3], key: parts.slice(1, 4).join('/') } };
   if (parts[0] === 'profile') return { name: 'profile', params: {} };
+  if (parts[0] === 'practice') {
+    const n = parts[1] === undefined ? null : Number(parts[1]);
+    if (parts.length > 2 || (n !== null && !(Number.isInteger(n) && n >= 1))) return { name: 'notFound', params: { path } };
+    return { name: 'practice', params: { item: n } };
+  }
   return { name: 'notFound', params: { path } };
 }
 
@@ -30,7 +38,7 @@ export function navigate(hash) {
 }
 
 /**
- * startRouter({ home, course, lesson, profile, notFound }, { onRoute })
+ * startRouter({ home, course, lesson, profile, practice, notFound }, { onRoute })
  * Each handler gets (params, route). Returns { stop(), refresh() }.
  */
 export function startRouter(handlers, { onRoute } = {}) {

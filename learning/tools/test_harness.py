@@ -553,5 +553,90 @@ class TestMatplotlib(unittest.TestCase):
         self.assertEqual(run("print(1)")["figures"], [])
 
 
+class TestInteractive(unittest.TestCase):
+    """CLI runs with a real stdin pipe: `interactive: true` makes input() read further lines from it."""
+
+    def _cli(self, request, stdin_text, timeout=20):
+        with tempfile.TemporaryDirectory() as tmp:
+            req_path = os.path.join(tmp, "request.json")
+            res_path = os.path.join(tmp, "result.json")
+            with open(req_path, "w", encoding="utf-8") as fh:
+                json.dump(request, fh)
+            proc = subprocess.run(
+                [sys.executable, HARNESS_PATH, "request.json", "result.json"], cwd=tmp,
+                input=stdin_text.encode("utf-8"), stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
+            with open(res_path, "r", encoding="utf-8") as fh:
+                result = json.load(fh)
+        return proc, result
+
+    def test_reads_from_pipe_after_stdin_box(self):
+        code = "a = input('A? ')\nb = input('B? ')\nc = input('C? ')\nprint(a, b, c)\n"
+        proc, res = self._cli({"mode": "run", "code": code, "stdin": "box1\n", "interactive": True}, "pipe2\npipe3\n")
+        self.assertTrue(res["ok"], res)
+        out = proc.stdout.decode()
+        # first answer is echoed (from the stdin box), the piped ones are NOT echoed (the UI does that)
+        self.assertEqual(out, "A? box1\nB? C? box1 pipe2 pipe3\n")
+        self.assertEqual(res["stdout"], out)
+
+    def test_prompt_is_flushed_before_waiting(self):
+        # send nothing yet: the prompt must reach stdout while the program is blocked in input()
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "request.json"), "w", encoding="utf-8") as fh:
+                json.dump({"mode": "run", "code": "print(input('Name? '))", "interactive": True}, fh)
+            proc = subprocess.Popen([sys.executable, HARNESS_PATH, "request.json", "result.json"], cwd=tmp,
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
+                                    env=dict(os.environ, PYTHONUNBUFFERED="1"))
+            try:
+                got = b""
+                while len(got) < len(b"Name? "):
+                    chunk = os.read(proc.stdout.fileno(), 64)
+                    if not chunk:
+                        break
+                    got += chunk
+                self.assertEqual(got, b"Name? ")
+                self.assertIsNone(proc.poll())      # still waiting for input
+                proc.stdin.write(b"Ada\n")
+                proc.stdin.flush()
+                proc.stdin.close()
+                rest = proc.stdout.read()
+                proc.wait(timeout=20)
+                self.assertEqual(rest, b"Ada\n")
+            finally:
+                if proc.poll() is None:
+                    proc.kill()
+
+    def test_eof_raises_eoferror(self):
+        code = "try:\n    input('x')\nexcept EOFError:\n    print('EOF!')\n"
+        proc, res = self._cli({"mode": "run", "code": code, "interactive": True}, "")
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(proc.stdout.decode(), "xEOF!\n")
+
+    def test_uncaught_eof_is_an_error(self):
+        proc, res = self._cli({"mode": "run", "code": "input()\n", "interactive": True}, "")
+        self.assertFalse(res["ok"])
+        self.assertEqual(res["error"]["type"], "EOFError")
+        self.assertEqual(res["error"]["line"], 1)
+
+    def test_not_interactive_ignores_pipe(self):
+        # default: the real stdin is never read, even if something is piped in
+        proc, res = self._cli({"mode": "run", "code": "input()\n"}, "piped\n")
+        self.assertEqual(res["error"]["type"], "EOFError")
+
+    def test_check_mode_ignores_interactive(self):
+        proc, res = self._cli({"mode": "check", "check": "stdout", "expected": "", "code": "input()\n",
+                               "interactive": True}, "piped\n")
+        self.assertEqual(res["error"]["type"], "EOFError")
+        self.assertFalse(res["ok"])
+
+    def test_interactive_false_string_is_not_interactive(self):
+        proc, res = self._cli({"mode": "run", "code": "input()\n", "interactive": "yes"}, "piped\n")
+        self.assertEqual(res["error"]["type"], "EOFError")
+
+    def test_in_process_execute_unaffected(self):
+        # execute() called in-process (Pyodide path) never reads the host stdin unless interactive is set
+        r = run("print(input())", stdin="hello\n")
+        self.assertEqual(r["stdout"], "hello\nhello\n")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -12,8 +12,11 @@ import { toast, xpToast, celebrateLevelUp, celebrateAchievement } from './ui/toa
 import { startRouter, navigate, hrefs } from './router.js';
 import { loadCatalog, loadCourse, loadLesson, normalizeOutput, setContentBase } from './content.js';
 import * as store from './state.js';
-import { completeLesson, getStats, getAchievements } from './gamify.js';
+import { completeLesson, getStats, getAchievements, consultOracle } from './gamify.js';
 import { initRuntime, getMode, getInfo, canRun, execute, warmup } from './runtime/index.js';
+import * as practiceLogic from './practice.js';
+import { PRACTICE, practiceStatus, awardPracticeItem, finishPracticeSession } from './gamify.js';
+import { renderPracticeIntro, renderPracticeSummary } from './ui/practice.js';
 
 const params = new URLSearchParams(location.search);
 if (params.get('content')) setContentBase(params.get('content'));
@@ -53,6 +56,14 @@ async function loadKnownCourses() {
 
 const lessonsTotal = () => [...courseCache.values()].reduce((n, c) => n + flatLessons(c).length, 0);
 const currentStats = () => getStats(store.getState(), { lessonsTotal: lessonsTotal() });
+
+/** The Oracle gave an answer: the first one unlocks "Consulted the Oracle". */
+async function onOracleUse() {
+  const unlocked = consultOracle(store.getState());
+  if (!unlocked.length) return;
+  store.save();
+  for (const a of unlocked) await celebrateAchievement(a);
+}
 
 /* ------------------------------------------------------------------ shell */
 
@@ -120,7 +131,7 @@ async function homeRoute() {
   });
   const root = h('div', { class: 'page' });
   viewEl.append(root);
-  renderCatalog(root, { catalog: shown, progressByCourse, mode: getMode(), onOpenCourse: (id) => navigate(hrefs.course(id)) });
+  renderCatalog(root, { catalog: shown, progressByCourse, mode: getMode(), practice: practiceInfo(), onOpenCourse: (id) => navigate(hrefs.course(id)) });
 }
 
 async function courseRoute({ courseId }) {
@@ -142,6 +153,7 @@ async function courseRoute({ courseId }) {
 function buildRequest(lesson, code, stdin, isCheck) {
   const req = { mode: isCheck ? 'check' : 'run', code, stdin: stdin || '', check: lesson.check, tests: lesson.tests, expected: lesson.expected };
   if (lesson.gui) { req.gui = true; req.as_main = !isCheck; }
+  if (!isCheck && getMode() === 'server') req.interactive = true;   // PC server: input() can ask the learner live
   if (lesson.files && Object.keys(lesson.files).length) req.files = lesson.files;   // `<lang> file:<name>` fences
   return req;
 }
@@ -206,6 +218,7 @@ async function lessonRoute({ courseId, chapterId, slug }) {
       onStatus: (text) => ctl.setStatus(text),
     });
     active = run;
+    if (run.interactive) ctl.setInteractive(true, (text) => run.sendInput(text));
     const res = await run.result;
     if (!alive || active !== run) return;
     active = null;
@@ -235,6 +248,7 @@ async function lessonRoute({ courseId, chapterId, slug }) {
     onStop: () => { if (active) active.stop(); },
     onCodeChange: (code) => store.setDraft(key, code),
     onComplete: complete,
+    onOracleUse,
     onRevealHint: () => { if (!store.isDone(key)) store.markHint(key); },
     onRevealSolution: () => { if (!store.isDone(key)) store.markSolution(key); },
     onNext: () => lesson.next && navigate(hrefs.lessonKey(lesson.next.key)),
@@ -260,7 +274,7 @@ async function profileRoute() {
   viewEl.append(root);
   const state = store.getState();
   renderProfile(root, {
-    stats: currentStats(), achievements: getAchievements(state), settings: state.settings,
+    stats: currentStats(), achievements: getAchievements(state), settings: state.settings, practice: practiceInfo(),
     onSettings: (s) => store.setSettings(s),
     onExport: () => store.exportCode(),
     onImport: async (code) => {
@@ -279,12 +293,187 @@ async function profileRoute() {
   });
 }
 
+/* --------------------------------------------------------------- practice */
+
+// Practice mode: 5 random finished lessons replayed from their starter code. Nothing about the lessons' own
+// progress changes. The session lives in sessionStorage (js/practice.js); only the counters are saved with the progress.
+const practicePoolNow = () => practiceLogic.practicePool([...courseCache.values()], store.getState(), canRun);
+
+/** What the entry cards (home, profile) and the practice page need to know. */
+function practiceInfo() {
+  const poolSize = practicePoolNow().length;
+  return { ready: poolSize >= PRACTICE.minLessons, poolSize, minLessons: PRACTICE.minLessons, sessionsLeft: practiceStatus(store.getState()).sessionsLeft };
+}
+
+function startPractice() {
+  const pool = practicePoolNow();
+  if (pool.length < PRACTICE.minLessons) { navigate(hrefs.practice()); return; }
+  const session = practiceLogic.newSession(practiceLogic.pickSession(pool), {
+    xpEligible: practiceStatus(store.getState()).sessionsLeft > 0, day: store.localDay(),
+  });
+  practiceLogic.saveSession(session);
+  navigate(hrefs.practice(1));
+}
+
+async function finishPractice(session) {
+  if (session.phase === 'done') { navigate(hrefs.practice()); return; }
+  for (const it of session.items) if (it.status === 'pending') it.status = 'missed';
+  const res = finishPracticeSession(store.getState());
+  store.save();
+  refreshTopbar();
+  session.phase = 'done';
+  session.result = {
+    earned: session.items.filter((i) => i.status === 'earned').length, total: session.items.length,
+    xp: session.xpTotal, capped: !session.xpEligible, streak: res.streak.current, sessionsLeft: res.sessionsLeft,
+    achievements: res.newAchievements.map((a) => ({ title: a.title, icon: a.icon })),
+  };
+  practiceLogic.saveSession(session);
+  navigate(hrefs.practice());
+  for (const a of res.newAchievements) await celebrateAchievement(a);
+}
+
+async function practiceRoute({ item }) {
+  await loadKnownCourses();
+  const session = practiceLogic.loadSession();
+  if (item === null) return practiceHome(session);
+  return practiceItem(session, item - 1);
+}
+
+function practiceHome(session) {
+  setView('practice', 'Practice');
+  clear(viewEl);
+  const root = h('div', { class: 'page page-practice' });
+  viewEl.append(root);
+  if (session && session.phase === 'done') {
+    renderPracticeSummary(root, {
+      session, result: session.result,
+      onAgain: () => { practiceLogic.clearSession(); startPractice(); },
+      onHome: () => { practiceLogic.clearSession(); navigate(hrefs.home()); },
+    });
+    return;
+  }
+  const info = practiceInfo();
+  renderPracticeIntro(root, {
+    ...info, size: PRACTICE.sessionSize, session,
+    onStart: startPractice,
+    onResume: () => navigate(hrefs.practice(Math.max(1, practiceLogic.firstPending(session) + 1))),
+    onHome: () => navigate(hrefs.home()),
+  });
+}
+
+async function practiceItem(session, idx) {
+  if (!session || session.phase !== 'playing' || idx >= session.items.length) { navigate(hrefs.practice()); return; }
+  const it = session.items[idx];
+  const isLast = idx === session.items.length - 1;
+  const goNext = () => (isLast ? finishPractice(session) : navigate(hrefs.practice(idx + 2)));
+  let lesson;
+  try {
+    const [courseId, chapterId, slug] = it.key.split('/');
+    lesson = await loadLesson(courseId, chapterId, slug);
+  } catch (e) {
+    console.warn('[PyQuest] practice lesson is gone, skipping it', e);
+    if (it.status === 'pending') it.status = 'missed';
+    practiceLogic.saveSession(session);
+    goNext();
+    return;
+  }
+
+  setView('lesson', `Practice ${idx + 1}/${session.items.length}`);
+  clear(viewEl);
+  const root = h('div', { class: 'lesson-host' });
+  viewEl.append(root);
+
+  let ctl = null;
+  let active = null;
+  let completing = false;
+  let alive = true;
+
+  async function complete() {
+    if (completing) return;
+    completing = true;
+    let xp = 0;
+    let note = '';
+    let levelUp = null;
+    if (it.status === 'pending') {
+      if (it.revealed) { it.status = 'missed'; note = 'Solution revealed: this one earns no XP.'; }
+      else {
+        it.status = 'earned';
+        if (session.xpEligible) {
+          const r = awardPracticeItem(store.getState());
+          xp = r.xpGained;
+          levelUp = r.levelUp || null;
+          session.xpTotal = (session.xpTotal || 0) + xp;
+          store.save();
+          refreshTopbar();
+        } else note = 'No XP this session: today\'s XP sessions are used up.';
+      }
+      practiceLogic.saveSession(session);
+    } else note = 'Already counted in this session.';
+    if (alive) ctl.markComplete({ xpGained: xp, note });
+    if (xp) xpToast(xp);
+    if (levelUp) await celebrateLevelUp(levelUp);
+  }
+
+  async function runCode(code, stdin, isCheck) {
+    ctl.clearOutput();
+    ctl.setRunning(true);
+    ctl.setStatus(getMode() === 'server' ? 'Running on your PC...' : '');
+    const run = execute(buildRequest(lesson, code, stdin, isCheck), {
+      onOutput: (stream, text) => ctl.appendOutput(stream, text),
+      onStatus: (text) => ctl.setStatus(text),
+    });
+    active = run;
+    if (run.interactive) ctl.setInteractive(true, (text) => run.sendInput(text));
+    const res = await run.result;
+    if (!alive || active !== run) return;
+    active = null;
+    ctl.setRunning(false);
+    ctl.setStatus('');
+    if (res.error && res.error.type === 'Stopped') { ctl.appendOutput('stderr', 'Stopped.\n'); return; }
+    ctl.showResult(res, { mode: isCheck ? 'check' : 'run' });
+    if (isCheck && res.ok) await complete();
+  }
+
+  function checkAnswer(answer) {
+    const ok = normalizeOutput(answer) === normalizeOutput(lesson.expected);
+    ctl.showResult({ ok }, { mode: 'check' });
+    if (ok) complete();
+  }
+
+  ctl = renderLesson(root, {
+    lesson: { ...lesson, prev: null, next: null }, mode: getMode(), canRun: canRun(lesson),
+    savedCode: null,   // always the starter code, never the saved draft
+    done: false, fontSize: store.getState().settings.fontSize,
+    onRun: (code, stdin) => runCode(code, stdin, false),
+    onSubmit: (codeOrAnswer, stdin) => (lesson.type === 'output' ? checkAnswer(codeOrAnswer) : runCode(codeOrAnswer, stdin, true)),
+    onStop: () => { if (active) active.stop(); },
+    onCodeChange: () => {},   // the practice attempt never overwrites the saved draft
+    onComplete: complete,
+    onOracleUse,
+    onRevealHint: () => {},
+    onRevealSolution: () => { it.revealed = true; practiceLogic.saveSession(session); },
+    onNext: goNext,
+    practice: {
+      index: idx + 1, total: session.items.length, isLast, statuses: session.items.map((i) => i.status),
+      onSkip: () => { if (it.status === 'pending') { it.status = 'missed'; practiceLogic.saveSession(session); } goNext(); },
+    },
+  });
+  if (lesson.type === 'code' && getMode() === 'pyodide') warmup().catch(() => {});
+
+  return () => {
+    alive = false;
+    if (active) active.stop();
+    store.save();
+    ctl.destroy();
+  };
+}
+
 /* ------------------------------------------------------------------- boot */
 
 await initRuntime();
 try { await loadKnownCourses(); } catch (e) { console.warn('[PyQuest] could not preload courses', e); }
 refreshTopbar();
-router = startRouter({ home: homeRoute, course: courseRoute, lesson: lessonRoute, profile: profileRoute, notFound: () => notFound(), error: onError });
+router = startRouter({ home: homeRoute, course: courseRoute, lesson: lessonRoute, profile: profileRoute, practice: practiceRoute, notFound: () => notFound(), error: onError });
 
 /* ------------------------------------------------------- two tabs: keep in sync */
 

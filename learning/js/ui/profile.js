@@ -1,5 +1,7 @@
 // Hero profile: level, stats, title ladder, achievements, settings, export/import/reset.
 import { h, icon, clear, mascot, levelEmblem, flame, progressBar, button, confirmDialog } from './components.js';
+import { createOracleSettings, focusOracleSettingsIfRequested } from './oracle-settings.js';
+import { practiceCard } from './practice.js';
 
 function fmtDate(iso) {
   try { return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); } catch (e) { return ''; }
@@ -12,7 +14,7 @@ function fmtDate(iso) {
  * achievements: [{ id, title, description, icon, unlockedAt: ISO | null }]
  * onExport(): string | Promise<string>      onImport(code): void | {ok:false,error} | Promise of those (throw = error)
  */
-export function renderProfile(el, { stats, achievements = [], onExport, onImport, onReset, settings = {}, onSettings } = {}) {
+export function renderProfile(el, { stats, achievements = [], onExport, onImport, onReset, settings = {}, onSettings, practice = null } = {}) {
   clear(el);
   el.classList.add('profile-view');
   const s = stats;
@@ -127,10 +129,12 @@ export function renderProfile(el, { stats, achievements = [], onExport, onImport
     const ok = await confirmDialog({ title: 'Reset everything?', message: 'XP, streak, achievements and your saved code will be erased. This cannot be undone. Export a save code first if you might want it back.', confirmText: 'Erase progress', cancelText: 'Keep it', danger: true, mascotMood: 'oops' });
     if (ok && onReset) onReset();
   } });
+  const oraclePanel = createOracleSettings();   // key + model live in js/oracle.js (localStorage), not in the save code
   const dangerPanel = h('section', { class: 'panel panel-danger' }, h('h2', { class: 'panel-title' }, 'Danger zone'), resetBtn);
 
-  el.append(hero, statsRow, h('div', { class: 'profile-cols' },
+  el.append(hero, statsRow, ...(practice ? [practiceCard({ ...practice, cls: 'practice-card-profile' })] : []), h('div', { class: 'profile-cols' },
     h('div', { class: 'col' }, achPanel),
-    h('div', { class: 'col' }, ladder, settingsPanel, savePanel, dangerPanel)));
+    h('div', { class: 'col' }, ladder, settingsPanel, oraclePanel, savePanel, dangerPanel)));
+  focusOracleSettingsIfRequested(oraclePanel);
   return { destroy() { clear(el); } };
 }

@@ -1,5 +1,6 @@
 // Catalog: the realm overview with one card per course. Presentation only.
 import { h, icon, clear, mascot, platformBadge, progressBar } from './components.js';
+import { practiceCard } from './practice.js';
 
 const DIFF = { beginner: 1, intermediate: 2, advanced: 3 };
 
@@ -11,11 +12,12 @@ function difficulty(level) {
 }
 
 /**
- * renderCatalog(el, { catalog, progressByCourse, mode, onOpenCourse(id) })
+ * renderCatalog(el, { catalog, progressByCourse, mode, practice?, onOpenCourse(id) })
+ * practice: { ready, poolSize, minLessons, sessionsLeft }; the "Daily practice" card is shown once `ready`
  * catalog: [{ id, title, tagline, description, icon, accent, platform, status, difficulty, order }]
  * progressByCourse: { [courseId]: { done, total, nextTitle? } }
  */
-export function renderCatalog(el, { catalog = [], progressByCourse = {}, mode = 'pyodide', onOpenCourse } = {}) {
+export function renderCatalog(el, { catalog = [], progressByCourse = {}, mode = 'pyodide', practice = null, onOpenCourse } = {}) {
   clear(el);
   el.classList.add('catalog-view');
 
@@ -33,6 +35,7 @@ export function renderCatalog(el, { catalog = [], progressByCourse = {}, mode = 
       h('div', { class: 'hero-bubble' }, inProgress ? 'Welcome back, adventurer.' : 'Ready when you are.'),
       mascot({ mood: inProgress ? 'idle' : 'cheer', size: 168 })));
   el.append(hero);
+  if (practice && practice.ready) el.append(practiceCard({ ...practice, cls: 'practice-card-home' }));
 
   const grid = h('div', { class: 'course-grid' });
   [...catalog].sort((a, b) => (a.order || 0) - (b.order || 0)).forEach((c) => grid.append(courseCard(c, progressByCourse[c.id], mode, onOpenCourse)));
