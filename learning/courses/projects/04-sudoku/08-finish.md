@@ -375,7 +375,11 @@ def test_solve_puzzle_unsolvable():
 
 
 def test_solve_puzzle_conflicting_clues():
-    assert solve_puzzle("55" + "." * 79) is None, "Clues that break the rules (two 5s in a row) should give None, even though the board has room"
+    # a finished board whose first two squares were both changed to 5: nothing is left to solve, but the clues break the rules
+    broken = "55" + EASY_SOLVED[2:]
+    assert solve_puzzle(broken) is None, "Clues that break the rules (two 5s in the first row) should give None. Check has_conflict before solving"
+    column = "5" + EASY_SOLVED[1:9] + "5" + EASY_SOLVED[10:]
+    assert solve_puzzle(column) is None, "Two 5s in the first column should give None too"
 
 
 def test_solve_puzzle_bad_string():
