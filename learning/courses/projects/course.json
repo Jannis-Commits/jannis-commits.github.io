@@ -1,0 +1,343 @@
+{
+  "id": "projects",
+  "title": "Projects",
+  "unlock": "chapter",
+  "chapters": [
+    {
+      "id": "01-text-adventure",
+      "title": "The Lost Crypt",
+      "description": "A text adventure: rooms, items and a command parser",
+      "recommended": "After Python Basics",
+      "lessons": [
+        {
+          "slug": "01-brief",
+          "title": "The Quest Brief",
+          "type": "reading",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-rooms",
+          "title": "Mapping the Crypt",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-move",
+          "title": "Moving Around",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-items",
+          "title": "Items and Inventory",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-parser",
+          "title": "The Command Parser",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "06-game-loop",
+          "title": "The Game Loop",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "07-finish",
+          "title": "Finish the Project",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    },
+    {
+      "id": "02-bank-tracker",
+      "title": "Bank & Budget Tracker",
+      "description": "Accounts, transactions, budgets and saving to a file",
+      "recommended": "After Python Basics",
+      "lessons": [
+        {
+          "slug": "01-brief",
+          "title": "The Quest Brief",
+          "type": "reading",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-accounts",
+          "title": "Opening Accounts",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-transactions",
+          "title": "Deposits and Withdrawals",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-validation",
+          "title": "Guarding the Vault",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-budget",
+          "title": "The Monthly Budget",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "06-save-load",
+          "title": "Saving the Ledger",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "07-finish",
+          "title": "Finish the Project",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    },
+    {
+      "id": "03-secret-codes",
+      "title": "Secret Codes & Passwords",
+      "description": "Ciphers, code cracking and password strength",
+      "recommended": "After Python Basics",
+      "lessons": [
+        {
+          "slug": "01-brief",
+          "title": "The Quest Brief",
+          "type": "reading",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-caesar",
+          "title": "The Caesar Cipher",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-vigenere",
+          "title": "The Vigen\u00e8re Cipher",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-frequency",
+          "title": "Counting Letters",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-crack",
+          "title": "Cracking Caesar",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "06-strength",
+          "title": "Password Strength",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "07-generator",
+          "title": "Password Generator",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "08-finish",
+          "title": "Finish the Project",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    },
+    {
+      "id": "04-sudoku",
+      "title": "Sudoku Solver",
+      "description": "Validate and solve Sudoku with backtracking",
+      "recommended": "After Python Basics",
+      "lessons": [
+        {
+          "slug": "01-brief",
+          "title": "The Quest Brief",
+          "type": "reading",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-parse",
+          "title": "Reading the Grid",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-print",
+          "title": "Printing the Grid",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-valid",
+          "title": "Is This Move Allowed?",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-empty",
+          "title": "Finding Empty Cells",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "06-recursion",
+          "title": "A Taste of Recursion",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "07-backtrack",
+          "title": "Backtracking",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "08-finish",
+          "title": "Finish the Project",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    },
+    {
+      "id": "05-dungeon",
+      "title": "Dungeon Map Generator",
+      "description": "Random rooms, corridors and BFS path-finding",
+      "recommended": "After Python Basics",
+      "lessons": [
+        {
+          "slug": "01-brief",
+          "title": "The Quest Brief",
+          "type": "reading",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-grid",
+          "title": "The Empty Grid",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-rooms",
+          "title": "Carving Rooms",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-corridors",
+          "title": "Digging Corridors",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-render",
+          "title": "Drawing the Map",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "06-bfs",
+          "title": "Breadth-First Search",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "07-path",
+          "title": "Marking the Path",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "08-finish",
+          "title": "Finish the Project",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    },
+    {
+      "id": "06-game-of-life",
+      "title": "Game of Life & Image Filters",
+      "description": "Cellular automata and pixel filters with NumPy",
+      "recommended": "After the NumPy course",
+      "lessons": [
+        {
+          "slug": "01-brief",
+          "title": "The Quest Brief",
+          "type": "reading",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-grid",
+          "title": "A Grid of Cells",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-neighbours",
+          "title": "Counting Neighbours",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-step",
+          "title": "One Generation",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-patterns",
+          "title": "Gliders and Blinkers",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "06-draw",
+          "title": "Drawing Generations",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "07-blur",
+          "title": "Blurring Pixels",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "08-edges",
+          "title": "Finding Edges",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "09-finish",
+          "title": "Finish the Project",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    }
+  ]
+}

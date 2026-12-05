@@ -39,6 +39,286 @@
           "boss": true
         }
       ]
+    },
+    {
+      "id": "02-indexing",
+      "title": "Indexing & Slicing",
+      "description": "Pick out exactly the elements you want, in 1-D and 2-D",
+      "lessons": [
+        {
+          "slug": "01-index-1d",
+          "title": "Indexing 1-D Arrays",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-index-2d",
+          "title": "Rows, Columns and Cells",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-slicing",
+          "title": "Slicing Arrays",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-slice-2d",
+          "title": "Slicing Grids",
+          "type": "output",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-fancy",
+          "title": "Fancy Indexing",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "06-views",
+          "title": "Views vs Copies",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "07-quiz",
+          "title": "Checkpoint",
+          "type": "quiz",
+          "runtime": "any"
+        },
+        {
+          "slug": "08-boss",
+          "title": "Boss: The Treasure Grid",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    },
+    {
+      "id": "03-math",
+      "title": "Math & Broadcasting",
+      "description": "Element-wise math, ufuncs, broadcasting and axis sums",
+      "lessons": [
+        {
+          "slug": "01-elementwise",
+          "title": "Element-wise Math",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-ufuncs",
+          "title": "Universal Functions",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-broadcast-scalar",
+          "title": "Broadcasting a Number",
+          "type": "output",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-broadcast-rules",
+          "title": "Broadcasting Rules",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-axis",
+          "title": "Sums along an Axis",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "06-dot",
+          "title": "Dot Products",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "07-quiz",
+          "title": "Checkpoint",
+          "type": "quiz",
+          "runtime": "any"
+        },
+        {
+          "slug": "08-boss",
+          "title": "Boss: The Potion Shop Ledger",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    },
+    {
+      "id": "04-shapes",
+      "title": "Reshaping & Combining",
+      "description": "Reshape, transpose, stack and split arrays",
+      "lessons": [
+        {
+          "slug": "01-reshape",
+          "title": "reshape()",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-flatten",
+          "title": "Flatten and ravel",
+          "type": "output",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-transpose",
+          "title": "Transposing",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-stack",
+          "title": "Stacking Arrays",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-concatenate",
+          "title": "Concatenate",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "06-split",
+          "title": "Splitting Arrays",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "07-quiz",
+          "title": "Checkpoint",
+          "type": "quiz",
+          "runtime": "any"
+        },
+        {
+          "slug": "08-boss",
+          "title": "Boss: The Tile Mosaic",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    },
+    {
+      "id": "05-random-stats",
+      "title": "Random & Statistics",
+      "description": "Seeded randomness, averages, spread and histograms",
+      "lessons": [
+        {
+          "slug": "01-rng",
+          "title": "Random Generators",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-mean-median",
+          "title": "Mean and Median",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-std",
+          "title": "Spread: std and var",
+          "type": "output",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-percentile",
+          "title": "Percentiles",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-dice",
+          "title": "Simulating Dice",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "06-histogram",
+          "title": "Drawing a Histogram",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "07-quiz",
+          "title": "Checkpoint",
+          "type": "quiz",
+          "runtime": "any"
+        },
+        {
+          "slug": "08-boss",
+          "title": "Boss: The Dice Tournament",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
+    },
+    {
+      "id": "06-masks",
+      "title": "Masks & Conditions",
+      "description": "Boolean masks, np.where, clip and cleaning data",
+      "lessons": [
+        {
+          "slug": "01-compare",
+          "title": "Comparing Arrays",
+          "type": "output",
+          "runtime": "any"
+        },
+        {
+          "slug": "02-masks",
+          "title": "Boolean Masks",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "03-combine",
+          "title": "Combining Conditions",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "04-where",
+          "title": "np.where",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "05-clip",
+          "title": "Clipping Values",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "06-count",
+          "title": "Counting with Masks",
+          "type": "code",
+          "runtime": "any"
+        },
+        {
+          "slug": "07-quiz",
+          "title": "Checkpoint",
+          "type": "quiz",
+          "runtime": "any"
+        },
+        {
+          "slug": "08-boss",
+          "title": "Boss: Sensor Cleanup",
+          "type": "code",
+          "runtime": "any",
+          "boss": true
+        }
+      ]
     }
   ]
 }
