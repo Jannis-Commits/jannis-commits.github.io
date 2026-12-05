@@ -19,7 +19,7 @@ Mode detection: `GET api/health` (relative URL). JSON with `"name":"pyquest"` �
 ```
 learning/
   index.html, manifest.webmanifest, icons/, fonts/
-  css/tokens.css, css/app.css, css/oracle.css
+  css/tokens.css, css/app.css, css/oracle.css, css/fx.css
   js/
     main.js            boot: initRuntime(), loadCatalog(), router start
     router.js          hash routes: #/  #/course/<courseId>  #/lesson/<courseId>/<chapterId>/<slug>  #/profile  #/practice  #/practice/<n>
@@ -27,6 +27,7 @@ learning/
     unlock.js          what blocks what: course-wide or per-chapter unlocking (course.json "unlock"), "next lesson"
     practice.js        practice mode logic (pool, weighted draw, in-progress session in sessionStorage)
     gamify.js          XP → level, titles, streak, achievements
+    sound.js           Web Audio sound effects (synthesized, off by default, see "Game rules")
     oracle.js          the Oracle (AI tutor): OpenRouter client, prompt builder, settings (see "Oracle")
     content.js         loadCatalog(), loadCourse(id), loadLesson(courseId, chapterId, slug), renderMarkdown(md)
     runtime/
@@ -36,6 +37,7 @@ learning/
       harness.py       single grader used by BOTH runtimes
     ui/
       catalog.js questmap.js lesson.js console.js quiz.js profile.js toast.js keybar.js components.js
+      fx.js            small animations: answer burst, XP fly-up, ring fill, quest-map entrance (css/fx.css)
       oracle.js        the Oracle chat panel in a lesson;  oracle-settings.js  its panel on the Hero page
       editor.js        CodeMirror wrapper
   vendor/codemirror.js, vendor/marked.esm.js   (prebuilt, committed)
@@ -292,33 +294,41 @@ localStorage key `pyquest-save`:
                         boss?, hinted?, peeked?, errored? } },        // optional flags, see below
   code: { "<key>": "draft source (or the typed answer of an output lesson)" },
   achievements: { "<id>": ISOString },
-  settings: { fontSize: 15, sound: false },
+  settings: { fontSize: 15, sound: false, volume: 0.6 },   // sound OFF by default; volume 0..1 (an older save without volume gets 0.6 from the sanitizer, no migration needed)
   practice: { day: "YYYY-MM-DD" | null, sessionsToday: 0, totalSessions: 0 }   // practice mode counters (version 2)
 }
 ```
 `practice` (added in **save version 2**, migrated from 1 by `MIGRATIONS[2]`): `day` = local day of the last finished practice session, `sessionsToday` = finished sessions on that day (treated as 0 when `day` is not today, see `practiceToday()`), `totalSessions`. Nothing else about practice is saved: the running session lives in `sessionStorage["pyquest-practice-session"]`.
 
-`lessons[key]` also exists with `done: false` once the learner has attempted or asked for help. Optional flags: `boss` (the lesson is a boss), `hinted` (a hint was revealed), `peeked` (the solution was revealed, so the lesson gave half XP), `errored` (the code crashed at least once; used for the "first error fixed" achievement).
+`lessons[key]` also exists with `done: false` once the learner has attempted or asked for help. Optional flags: `boss` (the lesson is a boss), `hinted` (a hint was revealed), `peeked` (the solution was revealed, so the lesson gave half XP), `errored` (the code crashed at least once; used for the "first error fixed" achievement), `quizMiss` (a wrong quiz answer was picked before the quiz was completed) and `flawless` (set at completion of a quiz lesson that had no `quizMiss`; only quizzes finished after this was added can count for "Flawless Scholar").
 
 `SAVE_VERSION` + `MIGRATIONS` follow the same pattern as `TechGame/js/state.js`. Saves happen on every change (drafts are debounced by 500 ms and flushed on `pagehide`). Export code: `"PYQ1:" + base64(utf8(JSON))` (unicode safe). `importCode()` validates (type checks, version not newer than `SAVE_VERSION`), sanitizes, migrates and replaces the current progress; invalid codes throw an `Error` with a readable message and leave the current progress untouched.
 
-State API: `getState()`, `reloadFromStorage()`, `save()`, `scheduleSave()`, `getDraft/setDraft`, `lessonEntry`, `isDone`, `progressMap()` (`{key:{done}}`), `markAttempt`, `markError`, `markHint`, `markSolution`, `setSettings`, `exportCode`, `parseExportCode`, `importCode`, `resetState`, `localDay`.
+State API: `getState()`, `reloadFromStorage()`, `save()`, `scheduleSave()`, `getDraft/setDraft`, `lessonEntry`, `isDone`, `progressMap()` (`{key:{done}}`), `markAttempt`, `markError`, `markQuizMiss`, `markHint`, `markSolution`, `setSettings`, `exportCode`, `parseExportCode`, `importCode`, `resetState`, `localDay`.
 
 ## Game rules (`js/gamify.js`)
 
 Pure functions over the state object (no DOM, no storage):
 ```js
 getStats(state, { lessonsTotal })  // -> stats (below)
-getAchievements(state)             // -> [{ id, title, description, icon, unlockedAt: ISO | null }]
-completeLesson(state, lesson, { usedHints, usedSolution, mode, chapterKeys?, courseKeys?, now? })
+getAchievements(state)             // -> [{ id, title, description, icon, rarity, hint, unlockedAt: ISO | null }]
+completeLesson(state, lesson, { usedHints, usedSolution, mode, chapterKeys?, courseKeys?, courses?, now? })
   // -> { xpGained, levelUp?: { level, title, previousTitle }, newAchievements: [achievement] }   (mutates state; the caller saves)
+snippetsSaved(state, count, now?)  // -> [achievement]  ("Tinkerer"; main.js calls it for the Playground's `pyquest:snippets` event)
 levelInfo(xp)                      // -> { level, title, minXp, nextXp, xpInLevel, xpForLevel }
 ```
 - **Levels**: level n starts at `50 * n * (n - 1)` XP (0, 100, 300, 600, 1000 ...). Titles: Novice Scripter, Apprentice Coder, Rune Reader, Loop Walker, Function Smith, Class Knight, Module Mage, Code Warlock, Master of Modules, Archmage of Python, Grand Sorcerer of Syntax, Legend of the Guild (level 12 and above).
 - **XP**: the lesson's `xp`. If the solution was revealed before completing (`peeked`), half (rounded down, at least 1). Completing a lesson again gives 0 XP and changes nothing.
 - **Streak**: completing a lesson on a new local day: the day after `lastDay` gives `current + 1`, a longer gap restarts at 1; the same day changes nothing. `getStats` shows the streak as 0 once `lastDay` is older than yesterday (`best` is kept), and `activeToday` tells whether today already counts.
-- **Practice**: `PRACTICE = { sessionSize: 5, minLessons: 3, xpPerItem: 3, xpSessionsPerDay: 3 }`; `practiceStatus(state, now?)` → `{ sessionsToday, sessionsLeft, totalSessions }`; `awardPracticeItem(state)` adds 3 XP (`{ xpGained, levelUp? }`); `finishPracticeSession(state, now?)` counts the session (`sessionsToday`, `totalSessions`), updates the streak, unlocks only `sharpened-blade` (⚔️ Sharpened Blade, first finished session) and returns `{ newAchievements, streak, sessionsLeft, ... }`. All mutate; the caller saves.
-- **Achievements** (15 with `sharpened-blade` and `oracle`; the 13 older ones are): `first-lesson`, `first-boss`, `streak-3`, `streak-7`, `streak-30`, `first-chapter` (all lessons of `chapterKeys` done), `first-course` (all of `courseKeys` done; main.js only passes it for a complete `full` course), `xp-100`, `xp-1000`, `no-hints` (boss without hints and solution), `first-error-fixed` (a code lesson passed after its code crashed), `night-owl` (completed between 00:00 and 05:00 local time), `pc-server` (code lesson completed with `mode === "server"`), `oracle` ("Consulted the Oracle": unlocked by `consultOracle(state)` on the first successful Oracle answer, never by a lesson completion).
+- **Practice**: `PRACTICE = { sessionSize: 5, minLessons: 3, xpPerItem: 3, xpSessionsPerDay: 3 }`; `practiceStatus(state, now?)` → `{ sessionsToday, sessionsLeft, totalSessions }`; `awardPracticeItem(state)` adds 3 XP (`{ xpGained, levelUp? }`); `finishPracticeSession(state, now?)` counts the session (`sessionsToday`, `totalSessions`), updates the streak, unlocks only the practice achievements (`sharpened-blade`, `drill-sergeant`) and the state-only ones (XP and level), never a lesson achievement, and returns `{ newAchievements, streak, sessionsLeft, ... }`. All mutate; the caller saves.
+- **Achievements** (34, `ACHIEVEMENTS` in gamify.js). Each has `{ id, icon, title, description, hint, rarity: common|rare|epic|legendary, when, test(ctx) }`; the `hint` is what the profile shows while it is locked. `when` decides at which moment the test is evaluated, so a test never runs with data from another moment (a past bug unlocked "First Steps" from a practice session): `lesson` (after a real lesson completion; ctx has `lesson`, `entry`, `mode`, `now`, `chapterDone`, `courseDone`, `courses`), `state` (after a lesson and after a practice session; reads only XP/level), `practice` (finished session), `oracle` (first Oracle answer, `consultOracle`), `playground` (`snippetsSaved`). `ctx.courses` is `{ [courseId]: { chapterCount, chapters: [{ id, keys, quizKeys }] } }`, built by `main.js` from the loaded course.json files; a course or chapter missing from it (not loaded, or course.json listing fewer chapters than the catalog's `chapterCount`) can never count as finished.
+  - Original 15 (ids unchanged): `first-lesson` common, `first-boss` common, `streak-3` common, `streak-7` rare, `streak-30` legendary, `first-chapter` common (all lessons of `chapterKeys` done), `first-course` rare (all of `courseKeys` done; main.js only passes it for a complete `full` course), `xp-100` common, `xp-1000` rare, `no-hints` rare (boss without hints and solution), `first-error-fixed` common, `night-owl` rare (00:00 to 05:00 local), `sharpened-blade` common (practice), `oracle` common, `pc-server` common.
+  - Lesson counts (done flags in the save): `lessons-10` common, `lessons-50` rare, `lessons-100` epic. Levels: `level-5` rare, `level-10` epic.
+  - Courses and projects (structure read from course.json, never hard-coded lesson lists): `numpy-complete` epic (every lesson of `numpy`); `project-text-adventure`, `project-bank-tracker`, `project-secret-codes`, `project-sudoku`, `project-dungeon`, `project-game-of-life`, all rare (every milestone of that chapter of the `projects` course; the chapter ids `01-text-adventure` ... `06-game-of-life` are the only hard-coded names); `master-builder` legendary (all six).
+  - Behaviour: `comeback` rare (a code/output lesson passed with `attempts >= 4`: attempts counts every Submit including the passing one, so 3 failed submits); `flawless-scholar` epic (a quiz lesson completed with the `flawless` flag while every quiz lesson of its chapter is flawless); `early-bird` common (05:00 to 08:00 local; the 00:00 to 05:00 range belongs to Night Owl); `weekend-warrior` rare (a lesson completed on a Saturday and one on the Sunday right after, from the `completedAt` times); `drill-sergeant` rare (`practice.totalSessions >= 5`); `tinkerer` common (5 Playground snippets: the Playground dispatches `window` event `pyquest:snippets` with `detail.count` after each save).
+  - Profile grid: grouped Legendary, Epic, Rare, Common; an unlocked card gets a tier border and glow (legendary has a slow animated shine), a locked one is dimmed with a dashed border and shows its `hint`; the header shows "N / 34 unlocked" and a progress bar. The achievement celebration card is tinted by rarity.
+- **Sound** (`js/sound.js`): synthesized with the Web Audio API, no audio files. `playSound(name)` with `correct` (bright two-note chime), `wrong` (soft low thud), `xp` (tiny tick), `levelUp` (arpeggio fanfare), `achievement` (sparkle), `tap` (very subtle click, only on `.btn-primary` / `.btn-gold`), `practiceDone`. **Off by default**: `settings.sound` (Hero → Settings toggle) and `settings.volume` (0..1, default 0.6, slider). While sound is off nothing touches Web Audio (no `AudioContext` is even created). One shared `AudioContext` is created or resumed only inside a user gesture (a capture-phase `pointerdown`/`touchend`/`keydown` listener while sound is on, and the toggle's own change event), which iOS requires. "Test sound" plays a chime regardless of the toggle. Called from: Submit pass/fail and output-lesson checks (`main.js`), quiz picks (`quiz.js`), `xpToast`, `celebrateLevelUp`, `celebrateAchievement` (`toast.js`), the practice summary (`main.js`).
+- **Animations** (`js/ui/fx.js` + `css/fx.css`, WAAPI/CSS, transforms and opacity only): spark burst and glow ring around the Submit button / answer on a pass (`burst`), "+N" that flies from the XP toast into the top-bar level ring, which pulses (`flyXp`), the ring and XP bar filling from the previous value when XP changes (`animateXp`, called from the top bar's repaint), quest map: stops that were locked the last time pop in and the walked trail draws in (`mapEntrance`; what was already shown is remembered in `localStorage["pyquest-fx"]`, separate from the save), the rarity shine, and a 180 ms fade/slide for whatever the router puts into `#view`. Everything is disabled under `prefers-reduced-motion: reduce` (CSS media query, and `fx.js` checks `matchMedia` at call time).
 
 `stats` (top bar and profile):
 ```js
@@ -339,7 +349,7 @@ Pure renderers; `js/main.js` supplies data and callbacks.
   - `quiz` and `reading` lessons call `onComplete`, and so do `manual`/`none` code lessons ("It works!"). For `code` lessons with a check, main.js calls `markComplete` (through `complete()`) after a passing Submit.
   - `savedCode` / `onCodeChange` carry the draft; for output lessons they carry the typed answer.
 - `renderProfile(el, { stats, achievements, onExport(), onImport(code), onReset(), settings, onSettings(s) })`; `onImport` may return `{ ok: false, error }`.
-- `components.renderTopbar(el, { stats, mode, modeInfo, active })` returns `{ update(stats), setMode, setActive }`. The top bar shows the title and XP bar on wide screens and a compact `45/100` readout (`.hud-xp-compact`) up to 1100px. Toasts sit bottom-center on wide screens and top-center below the header in the tabbed/narrow layout, so they never cover quiz options or buttons. `toast.js`: `toast`, `xpToast(n)`, `celebrateLevelUp({ level, title, previousTitle })`, `celebrateAchievement({ title, description, icon })`.
+- `components.renderTopbar(el, { stats, mode, modeInfo, active })` returns `{ update(stats), setMode, setActive }`. The top bar shows the title and XP bar on wide screens and a compact `45/100` readout (`.hud-xp-compact`) up to 1100px. Toasts sit bottom-center on wide screens and top-center below the header in the tabbed/narrow layout, so they never cover quiz options or buttons. `toast.js`: `toast`, `xpToast(n)`, `celebrateLevelUp({ level, title, previousTitle })`, `celebrateAchievement({ title, description, icon, rarity })`.
 
 ## Integration rules (`js/main.js`)
 

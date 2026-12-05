@@ -1,0 +1,87 @@
+/* PyQuest effects: achievement rarity tiers, sound settings, and the small animations driven by js/ui/fx.js.
+   Loaded after app.css. Animations use transforms and opacity only (the tiny ring offset and clip aside) and are
+   all switched off under prefers-reduced-motion (js/ui/fx.js checks matchMedia as well). */
+
+:root {
+  --rar-common: #9aa4d6;
+  --rar-rare: #5ccfff;
+  --rar-epic: #c79bff;
+  --rar-legendary: #ffd166;
+}
+
+/* ============================================================ achievements: rarity tiers */
+.panel-ach { gap: 12px; }
+.ach-count { font-variant-numeric: tabular-nums; }
+.bar-ach .bar-fill { background: linear-gradient(90deg, var(--gold-lo), var(--gold-hi)); }
+.ach-groups { display: grid; gap: 20px; margin-top: 6px; }
+.ach-group { display: grid; gap: 10px; }
+.ach-group-title { display: flex; align-items: baseline; gap: 10px; font-family: var(--font-display); font-size: 1.25rem; letter-spacing: 0.02em; color: var(--tier); }
+.ach-group-title small { font-family: var(--font-body); font-size: var(--fs-xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.ach-group.is-common { --tier: var(--rar-common); }
+.ach-group.is-rare { --tier: var(--rar-rare); }
+.ach-group.is-epic { --tier: var(--rar-epic); }
+.ach-group.is-legendary { --tier: var(--rar-legendary); }
+
+.ach { position: relative; overflow: hidden; --tier: var(--rar-common); --tier-rgb: 154, 164, 214; opacity: 1; }
+.ach.rarity-rare { --tier: var(--rar-rare); --tier-rgb: 92, 207, 255; }
+.ach.rarity-epic { --tier: var(--rar-epic); --tier-rgb: 199, 155, 255; }
+.ach.rarity-legendary { --tier: var(--rar-legendary); --tier-rgb: 255, 209, 102; }
+.ach.is-on { border-color: rgba(var(--tier-rgb), 0.7); background: linear-gradient(135deg, rgba(var(--tier-rgb), 0.16), var(--ink-900) 70%); box-shadow: 0 0 0 1px rgba(var(--tier-rgb), 0.12), 0 0 18px rgba(var(--tier-rgb), 0.16); }
+.ach.rarity-epic.is-on { box-shadow: 0 0 0 1px rgba(var(--tier-rgb), 0.2), 0 0 24px rgba(var(--tier-rgb), 0.26); }
+.ach.rarity-legendary.is-on { border-color: rgba(var(--tier-rgb), 0.9); box-shadow: 0 0 0 1px rgba(var(--tier-rgb), 0.3), 0 0 30px rgba(var(--tier-rgb), 0.34); }
+.ach.is-on .ach-badge { background: radial-gradient(circle at 35% 30%, #fff 0, var(--tier) 28%, color-mix(in srgb, var(--tier) 55%, #000) 100%); box-shadow: 0 0 14px rgba(var(--tier-rgb), 0.5); }
+.ach.is-on .ach-text em { color: var(--tier); }
+/* locked: dimmed, with the hint instead of the description */
+.ach.is-locked { background: var(--ink-900); border-style: dashed; border-color: var(--line); }
+.ach.is-locked .ach-badge, .ach.is-locked .ach-text { opacity: 0.55; }
+.ach.is-locked .ach-text span { color: var(--text-3); font-style: italic; }
+.ach.is-locked .ach-text em { color: var(--text-3); }
+.ach-text { min-width: 0; }
+.ach-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; }
+.ach-meta em { margin-top: 0 !important; }
+.rarity-tag { font-size: 0.66rem; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; padding: 2px 7px; border-radius: 99px; color: var(--tier, var(--rar-common)); border: 1px solid currentColor; background: rgba(0, 0, 0, 0.25); line-height: 1.3; }
+.ach.is-locked .rarity-tag { opacity: 0.6; }
+.rarity-tag.is-common { color: var(--rar-common); } .rarity-tag.is-rare { color: var(--rar-rare); }
+.rarity-tag.is-epic { color: var(--rar-epic); } .rarity-tag.is-legendary { color: var(--rar-legendary); }
+/* the shine: a soft diagonal sweep (transform only). Legendary keeps sweeping, other tiers shine once on hover/focus */
+.ach.is-on::after { content: ""; position: absolute; top: -20%; bottom: -20%; left: 0; width: 38%; pointer-events: none; opacity: 0;
+  background: linear-gradient(100deg, transparent 0, rgba(255, 255, 255, 0.28) 50%, transparent 100%); transform: translateX(-140%) skewX(-18deg); }
+.ach.rarity-legendary.is-on::after { animation: fx-shine 4.2s ease-in-out infinite; }
+.ach.is-on:hover::after { animation: fx-shine 1s ease-out 1; }
+
+/* ============================================================ achievement celebration */
+.celebrate-ach { --tier: var(--rar-common); --tier-rgb: 154, 164, 214; }
+.celebrate-ach.rarity-rare { --tier: var(--rar-rare); --tier-rgb: 92, 207, 255; }
+.celebrate-ach.rarity-epic { --tier: var(--rar-epic); --tier-rgb: 199, 155, 255; }
+.celebrate-ach.rarity-legendary { --tier: var(--rar-legendary); --tier-rgb: 255, 209, 102; }
+.celebrate-ach .ach-medal { position: relative; overflow: hidden; background: radial-gradient(circle at 35% 30%, #fff 0, var(--tier) 30%, color-mix(in srgb, var(--tier) 55%, #000) 100%); box-shadow: 0 0 0 6px rgba(var(--tier-rgb), 0.25), 0 0 60px rgba(var(--tier-rgb), 0.5); }
+.celebrate-ach .ach-medal::after { content: ""; position: absolute; top: -10%; bottom: -10%; left: 0; width: 40%; pointer-events: none;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.55), transparent); transform: translateX(-160%) skewX(-18deg); animation: fx-shine 2.4s ease-in-out 0.6s infinite; }
+.celebrate-ach .rarity-tag { font-size: 0.8rem; padding: 3px 12px; margin-bottom: 4px; }
+@keyframes fx-shine { 0% { transform: translateX(-140%) skewX(-18deg); opacity: 0; } 12% { opacity: 1; } 55% { transform: translateX(330%) skewX(-18deg); opacity: 1; } 56%, 100% { transform: translateX(330%) skewX(-18deg); opacity: 0; } }
+
+/* ============================================================ sound settings */
+.setting-controls { display: flex; align-items: center; gap: 12px; flex: none; }
+.setting-volume.is-off { opacity: 0.55; }
+.setting-volume .range-row { max-width: 240px; }
+
+/* ============================================================ correct-answer burst + XP fly-up (js/ui/fx.js) */
+.fx-burst { position: fixed; width: 0; height: 0; z-index: 170; pointer-events: none; }
+.fx-burst-ring { position: absolute; left: 0; top: 0; width: 64px; height: 64px; border-radius: 50%; border: 3px solid var(--gold-hi); box-shadow: 0 0 24px rgba(246, 196, 83, 0.7), inset 0 0 18px rgba(246, 196, 83, 0.4); opacity: 0; will-change: transform, opacity; }
+.fx-spark { position: absolute; left: 0; top: 0; border-radius: 50%; opacity: 0; will-change: transform, opacity; box-shadow: 0 0 8px currentColor; }
+.fx-xp-fly { position: fixed; left: 0; top: 0; z-index: 210; pointer-events: none; font-family: var(--font-display); font-weight: 800; font-size: 1.6rem; color: var(--gold-hi); text-shadow: 0 2px 0 rgba(0, 0, 0, 0.6), 0 0 14px rgba(246, 196, 83, 0.8); opacity: 0; will-change: transform, opacity; white-space: nowrap; }
+.hud-level .emblem { will-change: transform; }
+
+/* ============================================================ quest map */
+.node-disc { will-change: auto; }
+
+/* ============================================================ route transitions: a gentle 180ms fade + slide for whatever the router puts in the view */
+#view > * { animation: fx-route-in 0.18s ease-out; }
+@keyframes fx-route-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* ============================================================ reduced motion: everything above off */
+@media (prefers-reduced-motion: reduce) {
+  .ach.is-on::after, .celebrate-ach .ach-medal::after { animation: none !important; display: none; }
+  #view > * { animation: none !important; }
+  .fx-burst, .fx-xp-fly { display: none !important; }
+}

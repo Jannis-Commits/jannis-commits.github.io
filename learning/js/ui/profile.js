@@ -2,6 +2,10 @@
 import { h, icon, clear, mascot, levelEmblem, flame, progressBar, button, confirmDialog } from './components.js';
 import { createOracleSettings, focusOracleSettingsIfRequested } from './oracle-settings.js';
 import { practiceCard } from './practice.js';
+import { playSound, primeSound } from '../sound.js';
+
+const RARITY_ORDER = ['legendary', 'epic', 'rare', 'common'];
+const RARITY_LABEL = { legendary: 'Legendary', epic: 'Epic', rare: 'Rare', common: 'Common' };
 
 function fmtDate(iso) {
   try { return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); } catch (e) { return ''; }
@@ -11,14 +15,14 @@ function fmtDate(iso) {
  * renderProfile(el, { stats, achievements, onExport(), onImport(code), onReset(), settings, onSettings(s) })
  * stats: { level, title, xp, xpInLevel, xpForLevel, streak:{current,best,activeToday}, lessonsDone, lessonsTotal?, bossesDone,
  *          ladder?: [{ level, title, minXp }] }
- * achievements: [{ id, title, description, icon, unlockedAt: ISO | null }]
+ * achievements: [{ id, title, description, icon, rarity, hint, unlockedAt: ISO | null }]   (grouped by rarity; locked ones are dimmed and show their hint)
  * onExport(): string | Promise<string>      onImport(code): void | {ok:false,error} | Promise of those (throw = error)
  */
 export function renderProfile(el, { stats, achievements = [], onExport, onImport, onReset, settings = {}, onSettings, practice = null } = {}) {
   clear(el);
   el.classList.add('profile-view');
   const s = stats;
-  const st = { fontSize: 15, sound: false, ...settings };
+  const st = { fontSize: 15, sound: false, volume: 0.6, ...settings };
   const streak = s.streak || { current: 0, best: 0 };
 
   /* ---- hero ---- */
@@ -57,18 +61,30 @@ export function renderProfile(el, { stats, achievements = [], onExport, onImport
 
   /* ---- achievements ---- */
   const unlocked = achievements.filter((a) => a.unlockedAt).length;
-  const grid = h('div', { class: 'ach-grid' });
-  achievements.forEach((a) => {
-    const on = !!a.unlockedAt;
-    grid.append(h('div', { class: `ach${on ? ' is-on' : ''}` },
-      h('span', { class: 'ach-badge', 'aria-hidden': 'true' }, on ? (a.icon || '🏆') : icon('lock')),
-      h('div', { class: 'ach-text' },
-        h('strong', null, a.title),
-        h('span', null, a.description),
-        on ? h('em', null, `Unlocked ${fmtDate(a.unlockedAt)}`) : null)));
+  const groups = h('div', { class: 'ach-groups' });
+  RARITY_ORDER.forEach((rarity) => {
+    const list = achievements.filter((a) => (RARITY_ORDER.includes(a.rarity) ? a.rarity : 'common') === rarity)
+      .sort((x, y) => (y.unlockedAt ? 1 : 0) - (x.unlockedAt ? 1 : 0) || (x.unlockedAt && y.unlockedAt ? String(x.unlockedAt).localeCompare(String(y.unlockedAt)) : 0));
+    if (!list.length) return;
+    const got = list.filter((a) => a.unlockedAt).length;
+    const grid = h('div', { class: 'ach-grid' });
+    list.forEach((a) => {
+      const on = !!a.unlockedAt;
+      grid.append(h('div', { class: `ach rarity-${rarity}${on ? ' is-on' : ' is-locked'}`, 'data-id': a.id, 'data-rarity': rarity },
+        h('span', { class: 'ach-badge', 'aria-hidden': 'true' }, on ? (a.icon || '🏆') : icon('lock')),
+        h('div', { class: 'ach-text' },
+          h('strong', null, a.title),
+          h('span', null, on ? a.description : (a.hint || a.description)),
+          h('div', { class: 'ach-meta' },
+            h('span', { class: `rarity-tag is-${rarity}` }, RARITY_LABEL[rarity]),
+            on ? h('em', null, `Unlocked ${fmtDate(a.unlockedAt)}`) : h('em', { class: 'ach-hint' }, 'Locked')))));
+    });
+    groups.append(h('section', { class: `ach-group is-${rarity}`, 'aria-label': `${RARITY_LABEL[rarity]} achievements` },
+      h('h3', { class: 'ach-group-title' }, RARITY_LABEL[rarity], h('small', null, `${got} / ${list.length}`)), grid));
   });
-  const achPanel = h('section', { class: 'panel' },
-    h('div', { class: 'panel-head' }, h('h2', { class: 'panel-title' }, 'Achievements'), h('span', { class: 'chip' }, `${unlocked} of ${achievements.length}`)), grid);
+  const achPanel = h('section', { class: 'panel panel-ach' },
+    h('div', { class: 'panel-head' }, h('h2', { class: 'panel-title' }, 'Achievements'), h('span', { class: 'chip ach-count' }, `${unlocked} / ${achievements.length} unlocked`)),
+    progressBar({ value: unlocked, max: achievements.length || 1, cls: 'bar-ach', label: 'Achievements unlocked' }), groups);
 
   /* ---- settings ---- */
   const preview = h('pre', { class: 'font-preview', style: { fontSize: st.fontSize + 'px' } }, 'for spell in grimoire:\n    print(spell)');
@@ -82,13 +98,32 @@ export function renderProfile(el, { stats, achievements = [], onExport, onImport
   });
   const sound = h('input', { type: 'checkbox', id: 'set-sound', class: 'switch-input' });
   sound.checked = !!st.sound;
-  sound.addEventListener('change', () => { st.sound = sound.checked; if (onSettings) onSettings({ ...st }); });
+  const volVal = h('output', { class: 'range-val' }, Math.round(st.volume * 100) + '%');
+  const volume = h('input', { type: 'range', min: '0', max: '100', step: '5', value: String(Math.round(st.volume * 100)), id: 'set-volume', 'aria-label': 'Sound volume' });
+  const testBtn = button({ label: 'Test sound', icon: 'play', kind: 'secondary', cls: 'btn-sm', onClick: () => { primeSound(); playSound('correct', { force: true }); } });
+  const syncSoundUi = () => volumeRow.classList.toggle('is-off', !st.sound);   // dimmed while sound is off, still adjustable for "Test sound"
+  sound.addEventListener('change', () => {
+    st.sound = sound.checked;
+    if (onSettings) onSettings({ ...st });
+    syncSoundUi();
+    if (st.sound) { primeSound(); playSound('correct'); }   // inside the click: this is the gesture iOS needs to allow audio
+  });
+  volume.addEventListener('input', () => {
+    st.volume = Number(volume.value) / 100;
+    volVal.textContent = volume.value + '%';
+    if (onSettings) onSettings({ ...st });
+  });
+  volume.addEventListener('change', () => { playSound('xp'); playSound('correct'); });   // a short preview at the new volume (only when sound is on)
+  const volumeRow = h('div', { class: 'setting setting-volume' }, h('label', { for: 'set-volume' }, 'Volume'), h('div', { class: 'range-row' }, volume, volVal));
   const settingsPanel = h('section', { class: 'panel' },
     h('h2', { class: 'panel-title' }, 'Settings'),
     h('div', { class: 'setting' }, h('label', { for: 'set-font' }, 'Editor font size'), h('div', { class: 'range-row' }, range, sizeVal)),
     preview,
-    h('div', { class: 'setting' }, h('label', { for: 'set-sound' }, 'Sound effects', h('small', null, 'Chimes on level-ups and achievements')),
-      h('label', { class: 'switch', for: 'set-sound' }, sound, h('span', { class: 'switch-track' }, h('span', { class: 'switch-knob' })))));
+    h('div', { class: 'setting' }, h('label', { for: 'set-sound' }, 'Sound effects', h('small', null, 'Chimes for answers, level-ups and achievements. Off by default.')),
+      h('div', { class: 'setting-controls' }, testBtn,
+        h('label', { class: 'switch', for: 'set-sound' }, sound, h('span', { class: 'switch-track' }, h('span', { class: 'switch-knob' }))))),
+    volumeRow);
+  syncSoundUi();
 
   /* ---- save data ---- */
   const msg = h('p', { class: 'save-msg', 'aria-live': 'polite' });

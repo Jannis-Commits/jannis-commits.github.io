@@ -1,0 +1,76 @@
+/* Playground (js/ui/playground.js) and PWA bits (offline chip, update toast).
+   The playground reuses the lesson layout classes from app.css (.lesson, .pane-lesson, .work, .pane-code, .pane-output,
+   .actionbar, .tab ...); this file only adds what lessons do not have. Tokens come from tokens.css. */
+
+/* The playground fills the screen like a lesson: the panes scroll, not the page. */
+#app[data-route="playground"] .view { overflow: hidden; }
+.playground-host { height: 100%; }
+
+/* ============================================================ left pane: snippets */
+.pg-intro { color: var(--text-2); font-size: var(--fs-base); max-width: 56ch; }
+.pg-snippets { display: grid; gap: 10px; padding: 14px 14px 12px; border-radius: 18px; background: var(--ink-850); border: 1px solid var(--line); min-width: 0; }
+.pg-snippets-head { display: flex; align-items: center; gap: 10px; }
+.pg-snippets-head h2 { display: inline-flex; align-items: center; gap: 8px; font-size: 1.35rem; color: var(--gold-hi); text-shadow: 0 2px 0 rgba(0, 0, 0, 0.4); margin-right: auto; }
+.pg-count { font-size: var(--fs-xs); font-weight: 700; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.pg-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: min(34vh, 320px); overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: var(--ink-500) transparent; }
+.pg-item { display: flex; align-items: center; gap: 4px; border-radius: 12px; border: 1px solid transparent; background: var(--ink-800); min-width: 0; }
+.pg-item:hover { border-color: var(--line-hi); }
+.pg-item.is-current { border-color: rgba(246, 196, 83, 0.55); background: linear-gradient(180deg, rgba(246, 196, 83, 0.1), rgba(246, 196, 83, 0.04)); box-shadow: inset 3px 0 0 var(--gold); }
+.pg-pick {
+  flex: 1; min-width: 0; min-height: var(--tap); display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 12px;
+  border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 700; text-align: left; cursor: pointer; border-radius: 12px; touch-action: manipulation;
+}
+.pg-item.is-current .pg-pick { color: var(--gold-hi); }
+.pg-item-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg-item-meta { flex: none; font-size: var(--fs-xs); font-weight: 400; color: var(--text-3); }
+.pg-item-actions { flex: none; display: flex; gap: 0; padding-right: 2px; }
+.pg-act { min-width: 40px; width: 40px; padding: 0; }
+.pg-act-del:hover { color: #ff9db1; background: rgba(255, 93, 125, 0.14); }
+.pg-pick.is-renaming { padding: 4px 8px; cursor: default; }
+.pg-rename {
+  width: 100%; min-height: 40px; padding: 0 10px; border: 1px solid var(--rune); border-radius: 10px; outline: none;
+  background: var(--code-bg); color: var(--text); font: inherit; font-size: 16px; font-weight: 700; box-shadow: 0 0 0 3px rgba(161, 131, 255, 0.25);
+}
+
+/* ============================================================ right pane details */
+.pg-file-name { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-body); font-weight: 700; }
+.pg-saved { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); font-weight: 700; color: var(--text-3); white-space: nowrap; }
+.pg-saved .icon { color: var(--emerald); }
+.pg-saved.is-saving { color: var(--text-2); }
+.pg-share .btn-label { font-size: var(--fs-sm); }
+
+/* Share-link dialog (fallback when the Clipboard API is refused). */
+.pg-link-dialog { max-width: 560px; width: min(92vw, 560px); }
+.pg-link-box {
+  display: block; width: 100%; margin-top: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-hi); outline: none; resize: none;
+  background: var(--code-bg); color: var(--code-fg); font-family: var(--code-font); font-size: 0.85rem; line-height: 1.45; word-break: break-all;
+}
+.pg-link-box:focus { border-color: var(--rune); box-shadow: 0 0 0 3px rgba(161, 131, 255, 0.25); }
+
+/* Oracle: shown above the buttons while the device is offline (js/ui/oracle.js). */
+.o-offline { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; font-size: var(--fs-sm); font-weight: 700; color: var(--arcane); background: rgba(92, 207, 255, 0.08); border: 1px solid rgba(92, 207, 255, 0.35); }
+.o-offline[hidden] { display: none; }
+
+/* ============================================================ PWA: offline chip (top bar) */
+.offline-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border-radius: 99px; flex: none;
+  font-size: 0.875rem; font-weight: 700; white-space: nowrap; color: var(--arcane);
+  border: 1px solid rgba(92, 207, 255, 0.55); background: rgba(92, 207, 255, 0.1);
+}
+.offline-chip[hidden] { display: none; }
+.offline-chip .icon { width: 18px; height: 18px; }
+
+/* ============================================================ PWA: "new version" toast */
+.toast-update { border-radius: 18px; padding: 8px 10px 8px 12px; cursor: default; flex-wrap: wrap; justify-content: center; border-color: rgba(246, 196, 83, 0.55); }
+.toast-update .toast-icon { background: var(--rune); color: var(--text-inverse); flex: none; }
+.toast-update .toast-msg { flex: 1 1 14ch; min-width: 0; }
+.toast-update .toast-action { min-height: 40px; }
+
+@media (max-width: 899px) {
+  /* narrow top bar: the chip keeps only its icon (the title tooltip says "Offline") */
+  .offline-chip { min-width: 40px; min-height: 40px; padding: 0; justify-content: center; border-radius: 12px; }
+  .offline-label { display: none; }
+  .pg-file-name { max-width: 16ch; }
+  .pg-list { max-height: none; }
+}
+@media (pointer: coarse) { .pg-act { min-width: var(--tap); width: var(--tap); } }

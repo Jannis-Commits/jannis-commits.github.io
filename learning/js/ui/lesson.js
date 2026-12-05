@@ -7,6 +7,7 @@ import { renderQuiz } from './quiz.js';
 import { createKeybar } from './keybar.js';
 import { practiceDots } from './practice.js';
 import { createOraclePanel } from './oracle.js';
+import { burst } from './fx.js';
 
 /** Must match the media query in css/app.css that switches to the tabbed layout. */
 export const TABBED_QUERY = '(max-width: 899px), (max-width: 1100px) and (orientation: portrait)';
@@ -94,7 +95,7 @@ export async function makeEditor(parent, opts) {   // also used by the playgroun
  * renderLesson(el, {
  *   lesson, mode, canRun, savedCode, done, fontSize,
  *   onRun(code, stdin), onSubmit(code, stdin), onStop(), onCodeChange(code),
- *   onComplete(), onRevealHint(i), onRevealSolution(), onNext(), onPrev?(),
+ *   onComplete(), onQuizWrong?() (a wrong quiz pick), onRevealHint(i), onRevealSolution(), onNext(), onPrev?(),
  *   practice?: { index, total, isLast, statuses, onSkip() }   // practice replay: "Practice 2/5" header, no prev/next lesson links,
  *                                         // onNext() = next practice item, no "completed" state
  * }) -> controller {
@@ -109,7 +110,7 @@ export async function makeEditor(parent, opts) {   // also used by the playgroun
 export function renderLesson(el, opts = {}) {
   const {
     lesson, mode = 'pyodide', savedCode = null, done: wasDone = false, fontSize = 15,
-    onRun, onSubmit, onStop, onCodeChange, onComplete, onRevealHint, onRevealSolution, onNext, onPrev, practice = null, onOracleUse,
+    onRun, onSubmit, onStop, onCodeChange, onComplete, onRevealHint, onRevealSolution, onNext, onPrev, practice = null, onOracleUse, onQuizWrong,
   } = opts;
   let canRun = opts.canRun !== false;
   const type = lesson.type || 'code';
@@ -404,7 +405,7 @@ export function renderLesson(el, opts = {}) {
   });
 
   if (type === 'quiz') {
-    quizCtl = renderQuiz(quizMount, { quizzes: lesson.quizzes || [], done: wasDone, onAllCorrect: () => onComplete && onComplete() });
+    quizCtl = renderQuiz(quizMount, { quizzes: lesson.quizzes || [], done: wasDone, onWrong: onQuizWrong, onAllCorrect: (optEl) => { burst(optEl || quizMount); if (onComplete) onComplete(); } });
   }
 
   function syncButtons() {
@@ -468,11 +469,13 @@ export function renderLesson(el, opts = {}) {
         clear(feedbackEl);
         const ok = !!(res && res.ok);
         feedbackEl.className = 'answer-feedback ' + (ok ? 'is-good' : 'is-bad');
+        if (ok && mode2 === 'check') burst(feedbackEl);   // correct-answer burst
         feedbackEl.append(h('span', { class: 'fb-icon' }, icon(ok ? 'shield' : 'x')),
           h('span', null, ok ? 'Correct. Your prediction matches.' : 'Not quite. Trace the code line by line and try again.'));
         return;
       }
       if (consoleCtl) consoleCtl.showResult(res, { mode: mode2, expected: lesson.expected, code: api.getCode() });
+      if (res && res.ok && mode2 === 'check') burst(submitBtn);   // correct-answer burst around the Submit button
       // `error.line` is a line of the learner's main.py: mark it in the editor (cleared by the next edit or run).
       if (editor && res && res.error && Number.isInteger(res.error.line) && res.error.line > 0) editor.setErrorLine(res.error.line);
       if (isTabbed()) api.showTab('output');

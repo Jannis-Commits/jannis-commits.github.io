@@ -1,6 +1,7 @@
 // Multiple-choice quiz blocks. Presentation only: it tells the caller when every
 // question has been answered correctly; the caller decides what that earns.
 import { h, icon, clear } from './components.js';
+import { playSound } from '../sound.js';
 
 const LETTERS = 'ABCDEFGH';
 
@@ -15,12 +16,12 @@ function looksLikeCode(text) {
 }
 
 /**
- * renderQuiz(el, { quizzes, done, onAllCorrect(), onProgress?(correct, total) })
+ * renderQuiz(el, { quizzes, done, onAllCorrect(), onProgress?(correct, total), onWrong?() })
  * quizzes: [{ questionHtml, options: [String], optionsHtml?: [String] (inline HTML, preferred), answer: Number, explanationHtml }]
  * done: render already solved (no callbacks fire).
  * Returns { reset(), isComplete() }.
  */
-export function renderQuiz(el, { quizzes = [], done = false, onAllCorrect, onProgress } = {}) {
+export function renderQuiz(el, { quizzes = [], done = false, onAllCorrect, onProgress, onWrong } = {}) {
   clear(el);
   el.classList.add('quiz');
   const total = quizzes.length;
@@ -79,12 +80,15 @@ export function renderQuiz(el, { quizzes = [], done = false, onAllCorrect, onPro
       if (solved || wrongSet.has(oi)) return;
       if (oi === q.answer) {
         markSolved(false);
+        playSound('correct');
         correct++;
         paintMeter();
         if (onProgress) onProgress(correct, total);
-        if (correct === total && !fired) { fired = true; if (onAllCorrect) onAllCorrect(); }
+        if (correct === total && !fired) { fired = true; if (onAllCorrect) onAllCorrect(optBtns[oi]); }
       } else {
         wrongSet.add(oi);
+        playSound('wrong');
+        if (onWrong) onWrong();
         const b = optBtns[oi];
         b.classList.add('is-wrong');
         b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake');

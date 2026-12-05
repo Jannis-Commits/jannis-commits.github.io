@@ -2,6 +2,8 @@
 // streak flame, badges, progress bars, top bar and a confirm dialog.
 // Pure presentation: no progress or XP logic lives here.
 
+import { animateXp } from './fx.js';
+
 /** Tiny hyperscript helper. h('div', {class:'x', onclick}, 'text', childNode, [..]) */
 export function h(tag, attrs, ...children) {
   const el = document.createElement(tag);
@@ -259,9 +261,12 @@ export function renderTopbar(el, { stats, mode = 'pyodide', modeInfo = null, act
 
   el.append(brand, nav, hud);
 
+  let shown = null;   // { level, prog } last painted: the ring and bar animate from it when XP changes
   function paint(s, m, mi) {
     if (!s) return;
     const prog = s.xpForLevel > 0 ? s.xpInLevel / s.xpForLevel : 1;
+    const prev = shown;
+    shown = { level: s.level, prog };
     clear(emblemSlot).append(
       levelEmblem({ level: s.level, progress: prog, size: 46 }),
       h('span', { class: 'hud-level-text' },
@@ -269,6 +274,7 @@ export function renderTopbar(el, { stats, mode = 'pyodide', modeInfo = null, act
         h('span', { class: 'hud-xp' }, progressBar({ value: s.xpInLevel, max: s.xpForLevel, cls: 'bar-xp bar-sm', label: 'Experience to next level' }),
           h('span', { class: 'hud-xp-num' }, `${s.xpInLevel} / ${s.xpForLevel} XP`))),
       h('span', { class: 'hud-xp-compact', title: `${s.xpInLevel} of ${s.xpForLevel} XP to the next level` }, `${s.xpInLevel}/${s.xpForLevel}`));
+    animateXp(emblemSlot, prev, shown);
     const streak = (s.streak && s.streak.current) || 0;
     const lit = s.streak ? (s.streak.activeToday !== false && streak > 0) : false;
     clear(flameSlot).append(flame({ active: lit, size: 26 }), h('span', { class: 'hud-streak-num' }, String(streak)));
