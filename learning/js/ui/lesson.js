@@ -225,6 +225,7 @@ export function renderLesson(el, opts = {}) {
           }));
         }
         if (onRevealSolution) onRevealSolution();
+        if (practice) { revealedInPractice = true; revealNote.hidden = false; nextBtn.hidden = false; }
       },
     });
     solutionEl = h('section', { class: 'solution' }, revealBtn, holder);
@@ -279,9 +280,13 @@ export function renderLesson(el, opts = {}) {
   manualBtn.hidden = true;
   const nextBtn = button({
     label: practice ? (practice.isLast ? 'See summary' : 'Next item') : lesson.next ? 'Next lesson' : 'Back to the map', icon: 'chevronRight', kind: 'gold', cls: 'act-next',
-    onClick: () => (practice || lesson.next ? (onNext && onNext()) : (location.hash = `#/course/${lesson.courseId}`)),
+    // Practice, solution revealed but not submitted: "Next item" = Skip (marks the item missed, then advances).
+    onClick: () => (practice && revealedInPractice && !completed && practice.onSkip ? practice.onSkip()
+      : practice || lesson.next ? (onNext && onNext()) : (location.hash = `#/course/${lesson.courseId}`)),
   });
   nextBtn.hidden = true;
+  let revealedInPractice = false;
+  const revealNote = h('span', { class: 'act-note', hidden: true }, 'Solution revealed: this item earns no XP.');
   const statusEl = h('span', { class: 'act-status', 'aria-live': 'polite' });
   const lockNote = h('span', { class: 'act-lock', hidden: canRun || !needsServer }, icon('lock'), 'Needs PC server');
   const resetBtn = button({ icon: 'reset', kind: 'ghost', cls: 'btn-icon act-reset', title: 'Reset to starter code', onClick: resetCode });
@@ -293,7 +298,7 @@ export function renderLesson(el, opts = {}) {
       !manual || isOutput ? submitBtn : null,
       isCode && manual ? manualBtn : null,
       nextBtn),
-    h('div', { class: 'act-side' }, lockNote, statusEl, isCode ? resetBtn : null));
+    h('div', { class: 'act-side' }, revealNote, lockNote, statusEl, isCode ? resetBtn : null));
   if (isCode && manual) { /* no submit for manual/none */ }
 
   if (hasWork) {

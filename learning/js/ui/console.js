@@ -29,6 +29,18 @@ export function createConsole({ onGotoLine } = {}) {
   const inputRow = h('form', { class: 'console-input', hidden: true, autocomplete: 'off' },
     h('span', { class: 'console-input-prompt', 'aria-hidden': 'true' }, '\u203A'), inputField, sendBtn);
   let sendLine = null;
+  let autoFocused = false;
+  // Touch devices (iPad, phones): never focus the input by itself, it would pop up the keyboard. iPadOS Safari may
+  // report itself as a Mac, hence the maxTouchPoints check.
+  const isTouchDevice = () => (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)
+    || (navigator.maxTouchPoints || 0) > 1;
+  // Desktop: focus the input line once the program has printed something (so a run that never calls input() keeps the
+  // editor focus), and only while the run is still active.
+  const focusInputIfWaiting = () => {
+    if (autoFocused || !sendLine || inputRow.hidden || isTouchDevice()) return;
+    autoFocused = true;
+    inputField.focus({ preventScroll: true });
+  };
   inputRow.addEventListener('submit', (e) => {
     e.preventDefault();
     if (!sendLine) return;
@@ -55,6 +67,7 @@ export function createConsole({ onGotoLine } = {}) {
       const span = h('span', { class: stream === 'stderr' ? 'out-err' : 'out-std' }, text);
       out.append(span);
       scrollDown();
+      focusInputIfWaiting();
     },
     clear() {
       clear(out);
@@ -73,11 +86,12 @@ export function createConsole({ onGotoLine } = {}) {
       sendLine = on ? send : null;
       inputRow.hidden = !on;
       inputField.value = '';
+      autoFocused = false;
       if (on) {
         hasContent = true;
         sync();
         scrollDown();
-        inputField.focus({ preventScroll: true });
+        if (out.childNodes.length) focusInputIfWaiting();   // output already there; otherwise wait for the first bit
       }
     },
     showResult(res, opts = {}) {

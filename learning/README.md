@@ -101,6 +101,16 @@ The Oracle is a patient AI tutor inside every lesson. **Give me a hint** nudges 
 
 What the Oracle sees when you ask: the lesson text and task, your current code, and the result of your last Run or Submit. The lesson's reference solution is given to it as confidential background so it can judge your progress, with strict instructions never to reveal it (AI models follow instructions well but not perfectly). Everything goes straight from your browser to OpenRouter and the model provider you chose.
 
+## Daily practice
+
+Once you have finished at least 3 lessons, the home page and your profile offer **Daily practice**. A session replays 5 random finished lessons from their starter code (older lessons and bosses come up more often), and your saved work is never touched. Every item you solve without revealing the solution gives **+3 XP**. XP is paid for up to **3 sessions per day**; after that you can still practise, just without XP. Finishing a session counts for your daily streak. If you reveal the solution, tap **Next item** to move on: that item counts as missed and earns no XP.
+
+## Interactive input
+
+In **PC mode** a program that calls `input()` can be answered right in the console: while it runs, type into the line under the output and press Enter (or tap **Send** on the iPad). This works for **Run** only. **Online** (in the browser) there is no live input line: put the answers into the **Program input** box under the editor, one line per `input()` call.
+
+When your code crashes, the line that caused the error is highlighted in the editor, and "line N" in the error card jumps to it.
+
 ## Troubleshooting
 
 **Windows asks about the firewall.** That is Python opening a port. Allow **private networks** for LAN mode. For PC-only use you can cancel. If the iPad cannot connect even though you allowed it, check that the network is set to **Private** in Windows network settings, then restart `start-lan.bat`.

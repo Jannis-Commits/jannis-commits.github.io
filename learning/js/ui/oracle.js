@@ -22,6 +22,9 @@ function cleanNode(node) {
     if (DROP.has(child.tagName)) { child.remove(); continue; }
     cleanNode(child);
     if (!KEEP.has(child.tagName)) { child.replaceWith(...child.childNodes); continue; }
+    // A link whose target is not http(s)/mailto (javascript:, data:, vbscript:, relative, missing) becomes plain text:
+    // keep the words, lose the link.
+    if (child.tagName === 'A' && !/^(https?:|mailto:)/i.test((child.getAttribute('href') || '').trim())) { child.replaceWith(...child.childNodes); continue; }
     for (const attr of [...child.attributes]) {
       const n = attr.name.toLowerCase();
       const ok = (n === 'class' && /^[\w\s-]*$/.test(attr.value)) || n === 'data-lang'
@@ -29,8 +32,6 @@ function cleanNode(node) {
       if (!ok) child.removeAttribute(attr.name);
     }
     if (child.tagName === 'A') {
-      const href = (child.getAttribute('href') || '').trim();
-      if (!/^(https?:|mailto:|#)/i.test(href)) child.removeAttribute('href');
       child.setAttribute('target', '_blank');
       child.setAttribute('rel', 'noopener noreferrer');
     }
