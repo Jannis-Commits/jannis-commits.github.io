@@ -70,21 +70,32 @@ function friendlyPackageStatus(msg) {
   return null;
 }
 
-let lastLoading = "";   // names of the packages Pyodide was loading when something failed ("numpy, matplotlib")
+// Pyodide does not throw when a package download fails: it reports "The following error occurred while loading X:"
+// and then the error text ("Failed to fetch") through errorCallback, and the import later fails with ModuleNotFoundError.
+// We collect those reports and turn a failed download into a clear error (see run()).
+class PackageDownloadError extends Error {
+  constructor(names) { super("Failed to fetch"); this.pqNames = names; }
+}
 
 async function loadPackagesFor(sources) {
+  const failed = [];
+  let fetchFailed = false;
   const opts = {
-    messageCallback: (msg) => {
-      const m = /^Loading (.+)$/.exec(msg);
-      if (m) lastLoading = m[1];
-      const s = friendlyPackageStatus(msg); if (s) status(s);
+    messageCallback: (msg) => { const s = friendlyPackageStatus(msg); if (s) status(s); },
+    errorCallback: (msg) => {
+      const m = /error occurred while loading ([^:\s]+)/i.exec(msg);
+      if (m) failed.push(m[1]);
+      else if (/failed to fetch|networkerror|load failed|network/i.test(msg)) fetchFailed = true;
     },
-    errorCallback: () => {},
   };
-  lastLoading = "";
   for (const src of sources) {
     if (src) await pyodide.loadPackagesFromImports(src, opts);
   }
+  if (failed.length && fetchFailed) throw new PackageDownloadError(failed);
+}
+
+function packageNames(names) {
+  return names.length > 1 ? `${names[0]} and ${names.length - 1} more package${names.length > 2 ? "s" : ""}` : names[0];
 }
 
 // Output flood protection: the first ~1000 chunks are posted immediately (so output before a hang is
@@ -118,7 +129,6 @@ async function run(id, request) {
     const tests = request.tests || "";
     status("Checking imports…");
     await loadPackagesFor([code, tests]);
-    lastLoading = "";
     status("Running…");
     post({ type: "running", id });
     const { emit, flush } = makeEmitter(id);
@@ -133,10 +143,13 @@ async function run(id, request) {
     post({ type: "result", id, result: JSON.parse(resultJson) });
   } catch (err) {
     let error = { type: "RuntimeError", message: String((err && err.message) || err), line: null, traceback: "" };
-    // A package download failed while offline (and the service worker has no copy yet): friendly message.
-    if (lastLoading && (self.navigator && self.navigator.onLine === false || /fetch|network|load failed/i.test(error.message))) {
-      const names = lastLoading.replace(/\s*,\s*/g, ", ");
-      error = { type: "Offline", message: `Python needs internet once to download ${names}. Connect and run again.`, line: null, traceback: "" };
+    if (err instanceof PackageDownloadError) {
+      // A package could not be downloaded (and the service worker has no copy yet).
+      const names = packageNames(err.pqNames);
+      const offline = self.navigator && self.navigator.onLine === false;
+      error = offline
+        ? { type: "Offline", message: `Python needs internet once to download ${names}. Connect and run again.`, line: null, traceback: "" }
+        : { type: "RuntimeError", message: `Could not download ${names}. Check your internet connection and run again.`, line: null, traceback: "" };
     }
     post({
       type: "result", id,

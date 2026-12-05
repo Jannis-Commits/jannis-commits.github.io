@@ -8,7 +8,7 @@
 // What it does:
 //   * shell   = index.html, manifest.webmanifest, css/ js/ vendor/ fonts/ icons/ (everything below them, except
 //               js/sw-assets.js itself, __pycache__ and *.pyc). `./` (the scope root) comes first.
-//   * content = courses/catalog.json (put into the content cache at install, then kept fresh by stale-while-revalidate).
+//   * content = courses/catalog.json and every courses/<id>/course.json listed in it (put into the content cache at install, then kept fresh by stale-while-revalidate).
 //   * hash    = sha256 over the shell file names and bytes (CRLF normalised for text files, so Windows checkouts agree).
 //               It is part of the shell cache name, so changing ANY app file produces a new service worker version: the
 //               browser sees a changed sw-assets.js, installs the new shell in the background and shows the
@@ -47,6 +47,14 @@ function build() {
   const shell = [...new Set(files)].sort();
   for (const f of shell) if (!existsSync(join(root, f))) throw new Error(`missing shell file: ${f}`);
   const content = CONTENT_FILES.filter((f) => existsSync(join(root, f)));
+  // Every course.json that exists for a catalog entry (small files; the first visit would otherwise not have them cached
+  // because the page loads them before the service worker takes control).
+  try {
+    for (const c of JSON.parse(readFileSync(join(root, CONTENT_FILES[0]), 'utf8'))) {
+      const f = `courses/${c.id}/course.json`;
+      if (c && c.id && existsSync(join(root, f))) content.push(f);
+    }
+  } catch { /* no catalog */ }
   const hash = createHash('sha256');
   for (const f of shell) {
     let buf = readFileSync(join(root, f));
