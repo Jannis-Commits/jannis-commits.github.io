@@ -5,7 +5,9 @@
 //   getInfo()                        -> /api/health JSON (server) or { python, pyodide } (pyodide)
 //   canRun(lesson)                   -> false if lesson.runtime === "pc" && mode === "pyodide"
 //   execute(request, { onOutput(stream, text), onStatus(text) }) -> { stop(), result: Promise<HarnessResult> }
-//       request = harness request + { gui?: bool, timeout?: seconds }
+//       request = harness request + { gui?: bool, timeout?: seconds, interactive?: bool }
+//       handle = { stop(), result, interactive: bool, sendInput(text) }. `interactive` is true only in server mode
+//       for a Run started with `interactive: true` (input() then reads live lines); Pyodide: false, sendInput no-op.
 //   warmup()                         -> start loading Pyodide early (no-op in server mode)
 //
 // Detection: GET api/health returning JSON with name === "pyquest" (short timeout). For testing,
@@ -76,22 +78,34 @@ export function warmup() {
 export function execute(request, handlers = {}) {
   let inner = null;
   let stopped = false;
+  let innerReady;
+  const innerPromise = new Promise((res) => { innerReady = res; });
   const result = (async () => {
     await initRuntime();
     if (stopped) {
+      innerReady(null);
       return {
         ok: false, stdout: "", stderr: "",
         error: { type: "Stopped", message: "Stopped.", line: null, traceback: "" },
         tests: [], figures: [], duration_ms: 0,
       };
     }
-    inner = backend.execute(request, handlers);
+    inner = backend.execute(mode === "server" || !request.interactive ? request : { ...request, interactive: false }, handlers);
+    innerReady(inner);
     return inner.result;
   })();
+  // Only the PC server can feed live input(); the mode is known once initRuntime() has finished (before any run).
+  const interactive = mode === "server" && request.interactive === true && request.mode !== "check";
   return {
+    interactive,
     stop() {
       stopped = true;
       if (inner) inner.stop();
+    },
+    /** Send one line to the program's input(). Resolves true when the server took it. No-op (false) when not interactive. */
+    sendInput(text) {
+      if (!interactive) return Promise.resolve(false);
+      return innerPromise.then((h) => (h && h.sendInput ? h.sendInput(text) : false));
     },
     result,
   };

@@ -6,10 +6,10 @@ import { syntaxTree } from "@codemirror/language";
 import { RangeSetBuilder } from "@codemirror/state";
 import { ViewPlugin, Decoration } from "@codemirror/view";
 
-export { EditorState, EditorSelection, Compartment, Prec } from "@codemirror/state";
+export { EditorState, EditorSelection, Compartment, Prec, StateField, StateEffect } from "@codemirror/state";
 export {
   EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter,
-  drawSelection, highlightSpecialChars, placeholder, ViewPlugin, Decoration,
+  drawSelection, highlightSpecialChars, placeholder, ViewPlugin, Decoration, gutter, GutterMarker,
 } from "@codemirror/view";
 export {
   history, historyKeymap, defaultKeymap, indentMore, indentLess, undo, redo,

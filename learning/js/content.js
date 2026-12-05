@@ -446,11 +446,13 @@ export async function loadLesson(courseId, chapterId, slug) {
     bodyHtml: renderMarkdown(p.body),
     taskHtml: renderMarkdown(p.task),
     hintsHtml: p.hints.map(renderMarkdown),
+    bodyMd: p.body, taskMd: p.task, hintsMd: p.hints,   // raw Markdown, for the Oracle (js/oracle.js)
     solutionHtml: p.solution == null ? null : highlightPythonHtml(p.solution),
     starter: p.starter, solution: p.solution, tests: p.tests,
     expected: p.expected, stdin: p.stdin, show: p.show,
     files: p.files,
     quizzes: p.quizzes.map((q) => ({
+      question: q.question,
       questionHtml: renderMarkdown(q.question),
       options: q.options,
       // an option with a code block (a tilde fence) is rendered as blocks, plain options as inline HTML

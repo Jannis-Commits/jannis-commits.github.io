@@ -3,6 +3,7 @@
 //   POST api/run                  -> { runId }
 //   GET  api/run/<id>/stream      -> SSE: `out` {stream,text} ... `result` <HarnessResult> ... `end`
 //   POST api/run/<id>/stop        -> { stopped: true }
+//   POST api/run/<id>/stdin {text}-> { ok: true }     (only for runs started with `interactive: true`)
 //
 // All URLs are relative (the site is served at "/" by the PC server, at "/learning/" on GitHub Pages).
 
@@ -41,6 +42,28 @@ export function createServerRuntime({ apiBase = "api/", info = {} } = {}) {
       }, STOP_GRACE_MS);
     };
 
+    // Interactive runs: one line for the program's next input(). Lines typed before the run id exists are queued.
+    const interactive = request.interactive === true && request.mode !== "check";
+    let inputChain = Promise.resolve();
+    let runIdReady;
+    const runIdPromise = new Promise((res) => { runIdReady = res; });
+    const sendInput = (text) => {
+      if (!interactive) return Promise.resolve(false);
+      inputChain = inputChain.then(async () => {
+        const id = await runIdPromise;
+        if (finished || id === null) return false;
+        try {
+          const res = await fetch(`${apiBase}run/${encodeURIComponent(id)}/stdin`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: String(text) }),
+          });
+          return res.ok;
+        } catch { return false; }
+      });
+      return inputChain;
+    };
+
     const stop = () => {
       if (finished || stopRequested) return;
       stopRequested = true;
@@ -57,12 +80,14 @@ export function createServerRuntime({ apiBase = "api/", info = {} } = {}) {
           body: JSON.stringify(request),
         });
         if (!res.ok) {
+          runIdReady(null);
           let detail = "";
           try { detail = (await res.text()).slice(0, 300); } catch { /* ignore */ }
           finish(failure("ServerError", `The PyQuest server refused the run (HTTP ${res.status}). ${detail}`.trim()));
           return;
         }
         runId = (await res.json()).runId;
+        runIdReady(runId);
         if (stopRequested) {
           if (finished) return;
           postStop();
@@ -87,11 +112,12 @@ export function createServerRuntime({ apiBase = "api/", info = {} } = {}) {
           if (!finished) finish(failure("ConnectionError", "Lost the connection to the PyQuest server.", stdout, stderr));
         };
       } catch (err) {
+        runIdReady(null);
         finish(failure("ConnectionError", `Could not reach the PyQuest server (${err.message || err}).`, stdout, stderr));
       }
     })();
 
-    return { stop, result };
+    return { stop, result, sendInput, interactive };
   }
 
   return { execute, info };

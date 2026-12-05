@@ -11,19 +11,21 @@
 //   reloadFromStorage()         -> re-read the save after another tab changed it (keeps drafts typed here)
 //   exportCode() / importCode(text) / resetState()
 //   localDay(date?)             -> "YYYY-MM-DD" in the LOCAL calendar (used for the streak)
+//   practiceToday(now?)         -> { sessionsToday, totalSessions }   (practice mode counters; sessionsToday is 0 on a new day)
 //
 // Shape (docs/ARCHITECTURE.md, "Progress state"):
 //   { version, createdAt, xp, streak:{current,best,lastDay}, lessons:{key:{done,completedAt,attempts,xp,...}},
-//     code:{key:src}, achievements:{id:ISO}, settings:{fontSize,sound} }
+//     code:{key:src}, achievements:{id:ISO}, settings:{fontSize,sound}, practice:{day,sessionsToday,totalSessions} }
 // SAVE_VERSION + MIGRATIONS follow the same pattern as TechGame/js/state.js.
 
 export const SAVE_KEY = 'pyquest-save';
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 export const EXPORT_PREFIX = 'PYQ1:';
 
 // Migrations: key = target version, applied in order on load/import.
 const MIGRATIONS = {
-  // 2: (s) => { s.newField = 0; },
+  // 2: practice mode counters (docs/ARCHITECTURE.md, "Practice mode")
+  2: (s) => { if (!s.practice) s.practice = { day: null, sessionsToday: 0, totalSessions: 0 }; },
 };
 
 const DEFAULT_SETTINGS = { fontSize: 15, sound: false };
@@ -38,6 +40,7 @@ export function newState() {
     code: {},
     achievements: {},
     settings: { ...DEFAULT_SETTINGS },
+    practice: { day: null, sessionsToday: 0, totalSessions: 0 },
   };
 }
 
@@ -97,6 +100,13 @@ function sanitize(raw) {
   if (isObj(raw.settings)) {
     const fs = num(raw.settings.fontSize, DEFAULT_SETTINGS.fontSize);
     s.settings = { fontSize: Math.min(28, Math.max(10, Math.round(fs))), sound: raw.settings.sound === true };
+  }
+  if (isObj(raw.practice)) {
+    s.practice = {
+      day: typeof raw.practice.day === 'string' && DAY_RE.test(raw.practice.day) ? raw.practice.day : null,
+      sessionsToday: Math.max(0, Math.floor(num(raw.practice.sessionsToday))),
+      totalSessions: Math.max(0, Math.floor(num(raw.practice.totalSessions))),
+    };
   }
   return s;
 }
@@ -220,6 +230,12 @@ export function progressMap() {
   const out = {};
   for (const [k, v] of Object.entries(getState().lessons)) out[k] = { done: !!v.done };
   return out;
+}
+
+/** Practice counters as they apply today: `sessionsToday` is 0 once the stored day is not today. */
+export function practiceToday(now = new Date()) {
+  const p = getState().practice || {};
+  return { sessionsToday: p.day === localDay(now) ? (p.sessionsToday || 0) : 0, totalSessions: p.totalSessions || 0 };
 }
 
 export function setSettings(settings) {

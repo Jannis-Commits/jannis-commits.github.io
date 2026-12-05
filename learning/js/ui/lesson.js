@@ -5,6 +5,8 @@ import { h, icon, clear, button, mascot, platformBadge, confirmDialog, prettify,
 import { createConsole } from './console.js';
 import { renderQuiz } from './quiz.js';
 import { createKeybar } from './keybar.js';
+import { practiceDots } from './practice.js';
+import { createOraclePanel } from './oracle.js';
 
 /** Must match the media query in css/app.css that switches to the tabbed layout. */
 export const TABBED_QUERY = '(max-width: 899px), (max-width: 1100px) and (orientation: portrait)';
@@ -65,6 +67,14 @@ function createTextareaEditor(parent, { doc = '', readOnly = false, onChange, fo
       fire();
     },
     focus() { ta.focus(); },
+    setErrorLine() { /* no line decoration in the plain textarea fallback */ },
+    revealLine(line) {
+      const lines = ta.value.split('\n');
+      const n = Math.min(Math.max(1, Math.floor(Number(line)) || 1), lines.length);
+      const pos = lines.slice(0, n - 1).reduce((a, l) => a + l.length + 1, 0);
+      ta.focus();
+      ta.setSelectionRange(pos, pos + lines[n - 1].length);
+    },
     destroy() { ta.remove(); },
   };
   return api;
@@ -84,10 +94,14 @@ async function makeEditor(parent, opts) {
  * renderLesson(el, {
  *   lesson, mode, canRun, savedCode, done, fontSize,
  *   onRun(code, stdin), onSubmit(code, stdin), onStop(), onCodeChange(code),
- *   onComplete(), onRevealHint(i), onRevealSolution(), onNext(), onPrev?()
+ *   onComplete(), onRevealHint(i), onRevealSolution(), onNext(), onPrev?(),
+ *   practice?: { index, total, isLast, statuses, onSkip() }   // practice replay: "Practice 2/5" header, no prev/next lesson links,
+ *                                         // onNext() = next practice item, no "completed" state
  * }) -> controller {
  *   setRunning(bool), setStatus(text), appendOutput(stream, text), clearOutput(),
- *   showResult(harnessResult, { mode?: 'run'|'check' }), markComplete({ xpGained }),
+ *   setInteractive(on, send(text))   // PC-mode Run: input line under the output (see console.js)
+ *   gotoLine(line)                   // show the Code tab, scroll the editor to the line and focus it
+ *   showResult(harnessResult, { mode?: 'run'|'check' }), markComplete({ xpGained }),   // also the Oracle's "last result"
  *   setCanRun(bool), getCode(), setCode(s), showTab('lesson'|'code'|'output'), ready: Promise, destroy()
  * }
  * For type "output" lessons, onSubmit receives the learner's typed answer as its first argument.
@@ -95,7 +109,7 @@ async function makeEditor(parent, opts) {
 export function renderLesson(el, opts = {}) {
   const {
     lesson, mode = 'pyodide', savedCode = null, done: wasDone = false, fontSize = 15,
-    onRun, onSubmit, onStop, onCodeChange, onComplete, onRevealHint, onRevealSolution, onNext, onPrev,
+    onRun, onSubmit, onStop, onCodeChange, onComplete, onRevealHint, onRevealSolution, onNext, onPrev, practice = null, onOracleUse,
   } = opts;
   let canRun = opts.canRun !== false;
   const type = lesson.type || 'code';
@@ -140,7 +154,16 @@ export function renderLesson(el, opts = {}) {
       'Start it on your PC and open ', h('code', null, 'http://<your-pc>:8765'), '.',
       lesson.next ? ' You can skip it for now: the lessons after it stay unlocked.' : null));
 
-  const lessonHead = h('header', { class: 'lesson-head' }, crumbs, badges, h('h1', { class: 'lesson-title' }, lesson.title));
+  const practiceBar = practice
+    ? h('div', { class: 'practice-bar', role: 'status' },
+      h('span', { class: 'practice-bar-title' }, h('span', { 'aria-hidden': 'true' }, '\u2694\uFE0F'), `Practice ${practice.index}/${practice.total}`),
+      practiceDots(practice.statuses || [], practice.index - 1),
+      h('span', { class: 'practice-bar-note' }, 'Fresh start from the starter code. Your saved work is untouched.'),
+      h('span', { class: 'practice-bar-actions' },
+        practice.onSkip ? h('button', { class: 'practice-bar-link', type: 'button', onClick: () => practice.onSkip() }, 'Skip') : null,
+        h('a', { class: 'practice-bar-link', href: '#/practice' }, 'Leave')))
+    : null;
+  const lessonHead = h('header', { class: 'lesson-head' }, practiceBar, crumbs, badges, h('h1', { class: 'lesson-title' }, lesson.title));
   if (lesson.boss) crumbs.after(h('div', { class: 'boss-banner', 'aria-hidden': 'true' }, icon('skull'), 'Chapter boss'));
   const body = h('div', { class: 'prose lesson-body', html: lesson.bodyHtml || '' });
   const task = lesson.taskHtml
@@ -207,11 +230,12 @@ export function renderLesson(el, opts = {}) {
     solutionEl = h('section', { class: 'solution' }, revealBtn, holder);
   }
 
-  const oracle = h('div', { class: 'oracle' },
-    mascot({ mood: 'think', size: 52 }),
-    h('div', { class: 'oracle-text' }, h('strong', null, 'Stuck?'), h('span', null, 'The Oracle will explain your errors and nudge you in the right direction.')),
-    h('button', { class: 'btn btn-oracle', type: 'button', disabled: true, 'aria-describedby': 'oracle-soon', title: 'Coming soon' },
-      icon('crystal'), h('span', { class: 'btn-label' }, 'Ask the Oracle'), h('span', { id: 'oracle-soon', class: 'soon-tag' }, 'Coming soon')));
+  // The Oracle (AI tutor). It reads the lesson, the current code and the last Run/Submit result when a question is sent.
+  let lastResult = null;
+  const oracle = createOraclePanel({
+    getContext: () => ({ lesson, get code() { return api.getCode(); }, lastResult }),   // `code` is read lazily (api is defined below)
+    onUse: onOracleUse,
+  });
 
   /* quiz / reading */
   let quizCtl = null;
@@ -230,7 +254,7 @@ export function renderLesson(el, opts = {}) {
     ? button({ label: lesson.next.title, icon: 'chevronRight', kind: 'ghost', cls: 'btn-sm btn-next', onClick: () => onNext && onNext() })
     : h('span');
   nextLink.classList && nextLink.classList.add('is-next');
-  const lessonFoot = h('nav', { class: 'lesson-foot', 'aria-label': 'Lesson navigation' }, prevLink, nextLink);
+  const lessonFoot = h('nav', { class: 'lesson-foot', 'aria-label': 'Lesson navigation', hidden: !!practice }, prevLink, nextLink);
 
   const paneLesson = h('section', { class: 'pane pane-lesson', 'aria-label': 'Lesson' },
     h('div', { class: 'pane-scroll' },
@@ -245,7 +269,7 @@ export function renderLesson(el, opts = {}) {
   let stdinEl = null;
   let answerEl = null;
   let feedbackEl = null;
-  const consoleCtl = isCode ? createConsole() : null;
+  const consoleCtl = isCode ? createConsole({ onGotoLine: (line) => api.gotoLine(line) }) : null;
 
   const runBtn = button({ label: 'Run', icon: 'play', kind: 'primary', cls: 'act-run', title: 'Run (Ctrl+Enter)', onClick: () => doRun(false) });
   const stopBtn = button({ label: 'Stop', icon: 'stop', kind: 'danger', cls: 'act-stop', onClick: () => onStop && onStop() });
@@ -253,7 +277,10 @@ export function renderLesson(el, opts = {}) {
   const submitBtn = button({ label: isOutput ? 'Check answer' : 'Submit', icon: 'shield', kind: 'gold', cls: 'act-submit', onClick: () => doRun(true) });
   const manualBtn = button({ label: check === 'none' ? 'Mark as done' : 'It works!', icon: 'check', kind: 'gold', cls: 'act-manual', onClick: () => onComplete && onComplete() });
   manualBtn.hidden = true;
-  const nextBtn = button({ label: lesson.next ? 'Next lesson' : 'Back to the map', icon: 'chevronRight', kind: 'gold', cls: 'act-next', onClick: () => (lesson.next ? (onNext && onNext()) : (location.hash = `#/course/${lesson.courseId}`)) });
+  const nextBtn = button({
+    label: practice ? (practice.isLast ? 'See summary' : 'Next item') : lesson.next ? 'Next lesson' : 'Back to the map', icon: 'chevronRight', kind: 'gold', cls: 'act-next',
+    onClick: () => (practice || lesson.next ? (onNext && onNext()) : (location.hash = `#/course/${lesson.courseId}`)),
+  });
   nextBtn.hidden = true;
   const statusEl = h('span', { class: 'act-status', 'aria-live': 'polite' });
   const lockNote = h('span', { class: 'act-lock', hidden: canRun || !needsServer }, icon('lock'), 'Needs PC server');
@@ -355,6 +382,7 @@ export function renderLesson(el, opts = {}) {
       return;
     }
     if (consoleCtl) consoleCtl.clear();
+    if (editor) editor.setErrorLine(null);
     ranOnce = true;
     if (isTabbed()) api.showTab('output');
     const code = api.getCode();
@@ -388,8 +416,19 @@ export function renderLesson(el, opts = {}) {
     root.classList.toggle('is-running', running);
   }
 
-  function renderCompleteCard(xp, again) {
+  function renderCompleteCard(xp, again, note) {
     clear(completeCard);
+    if (practice) {
+      completeCard.hidden = false;
+      completeCard.classList.add('is-practice');
+      completeCard.append(
+        mascot({ mood: 'cheer', size: 72 }),
+        h('div', { class: 'complete-text' },
+          h('h2', null, 'Correct!'),
+          xp ? h('p', { class: 'complete-xp' }, icon('star'), `+${xp} XP`) : h('p', { class: 'complete-xp is-quiet' }, note || 'No XP this time.')),
+        button({ label: practice.isLast ? 'See summary' : 'Next item', icon: 'chevronRight', kind: 'gold', cls: 'btn-lg', onClick: () => onNext && onNext() }));
+      return;
+    }
     completeCard.hidden = false;
     completeCard.classList.toggle('is-replay', !!again);
     const target = lesson.next ? 'Next lesson' : 'Back to the map';
@@ -413,10 +452,13 @@ export function renderLesson(el, opts = {}) {
     appendOutput(stream, text) { if (consoleCtl) consoleCtl.appendOutput(stream, text); },
     clearOutput() {
       if (consoleCtl) consoleCtl.clear();
+      if (editor) editor.setErrorLine(null);
       if (feedbackEl) { clear(feedbackEl); feedbackEl.className = 'answer-feedback'; }
     },
     showResult(res, o = {}) {
       const mode2 = o.mode || lastCheckMode;
+      lastResult = { ...(res || {}), mode: mode2 };
+      if (oracle.refresh) oracle.refresh();
       if (isOutput) {
         clear(feedbackEl);
         const ok = !!(res && res.ok);
@@ -426,13 +468,15 @@ export function renderLesson(el, opts = {}) {
         return;
       }
       if (consoleCtl) consoleCtl.showResult(res, { mode: mode2, expected: lesson.expected, code: api.getCode() });
+      // `error.line` is a line of the learner's main.py: mark it in the editor (cleared by the next edit or run).
+      if (editor && res && res.error && Number.isInteger(res.error.line) && res.error.line > 0) editor.setErrorLine(res.error.line);
       if (isTabbed()) api.showTab('output');
     },
-    markComplete({ xpGained = 0 } = {}) {
+    markComplete({ xpGained = 0, note = '' } = {}) {
       completed = true;
       root.classList.add('is-done');
-      badges.querySelector('.chip-done').hidden = false;
-      renderCompleteCard(xpGained, false);
+      if (!practice) badges.querySelector('.chip-done').hidden = false;
+      renderCompleteCard(xpGained, false, note);
       if (continueBtn) continueBtn.closest('.continue-row').hidden = true;
       nextBtn.hidden = false;
       submitBtn.hidden = true;
@@ -440,6 +484,12 @@ export function renderLesson(el, opts = {}) {
       completeCard.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     },
     setCanRun(v) { canRun = !!v; syncButtons(); },
+    setInteractive(on, send) { if (consoleCtl) consoleCtl.setInteractive(on, send); },
+    gotoLine(line) {
+      if (!editor || !isCode) return;
+      api.showTab('code');
+      editor.revealLine(line);
+    },
     getCode() { return isOutput ? (answerEl ? answerEl.value : '') : (editor ? editor.getValue() : pendingCode); },
     setCode(s) { pendingCode = s; if (editor) editor.setValue(s); },
     showTab(name) {

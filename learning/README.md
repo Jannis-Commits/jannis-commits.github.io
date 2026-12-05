@@ -90,6 +90,17 @@ Progress lives in the browser's `localStorage`, so each browser or address has i
 
 Export before clearing browser data, and now and then as a backup.
 
+## Oracle (AI tutor)
+
+The Oracle is a patient AI tutor inside every lesson. **Give me a hint** nudges you to the next small step, **Explain my error** explains a crash or a failing test in plain words, and you can ask follow-up questions in the chat. It never writes the solution for you. It uses your own [OpenRouter](https://openrouter.ai) account and works everywhere: online, on the iPad and with the PC server.
+
+1. **Get a key.** Create a free account at <https://openrouter.ai> and make a key at <https://openrouter.ai/keys>.
+2. **Set it up.** Open **Hero**, find the **Oracle** panel, paste the key, choose a model and press **Test**, then **Save**. "Load models" lists every model with a search box and a "Free only" switch; you can also type any model id.
+3. **Pick a model.** Models whose id ends in `:free` cost nothing but are **rate limited** (a few requests per minute, and sometimes busy). If you see "rate limited", wait a minute or pick another model. Paid models are billed by OpenRouter to your account; the Oracle only sends short prompts (a few thousand characters) and asks for short answers (at most 600 tokens). Set a spending limit on your key at OpenRouter if you want a hard cap.
+4. **Your key stays in the browser.** It is stored only in this browser on this device (`localStorage`, entry `pyquest-oracle`). It is not part of your progress, not in the export code, not in the repository. Enter it once per device or browser. "Forget key" removes it again.
+
+What the Oracle sees when you ask: the lesson text and task, your current code, and the result of your last Run or Submit. The lesson's reference solution is given to it as confidential background so it can judge your progress, with strict instructions never to reveal it (AI models follow instructions well but not perfectly). Everything goes straight from your browser to OpenRouter and the model provider you chose.
+
 ## Troubleshooting
 
 **Windows asks about the firewall.** That is Python opening a port. Allow **private networks** for LAN mode. For PC-only use you can cancel. If the iPad cannot connect even though you allowed it, check that the network is set to **Private** in Windows network settings, then restart `start-lan.bat`.

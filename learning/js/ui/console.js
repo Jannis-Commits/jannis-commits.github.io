@@ -2,12 +2,15 @@
 import { h, icon, clear, button, mascot } from './components.js';
 
 /**
- * createConsole() -> {
+ * createConsole({ onGotoLine(line) }) -> {
  *   el, appendOutput(stream, text), clear(), setStatus(text), setRunning(bool),
- *   showResult(result, { mode: 'run'|'check', expected?: string, code?: string })
+ *   showResult(result, { mode: 'run'|'check', expected?: string, code?: string }),
+ *   setInteractive(on, send(text))   // PC-mode Run: shows an input line below the output; Enter echoes the text
+ *                                    // into the output and calls send(text). setRunning(false) hides it again.
  * }
+ * `onGotoLine(line)` is called when the "line N" chip of an error card is clicked (scroll + focus the editor).
  */
-export function createConsole() {
+export function createConsole({ onGotoLine } = {}) {
   const statusEl = h('span', { class: 'console-status', 'aria-live': 'polite' });
   const clearBtn = button({ icon: 'trash', kind: 'ghost', cls: 'btn-icon btn-sm', title: 'Clear output', onClick: () => api.clear() });
   clearBtn.setAttribute('aria-label', 'Clear output');
@@ -17,7 +20,26 @@ export function createConsole() {
     h('p', null, 'Run your code to see what it prints.'));
   const out = h('pre', { class: 'console-out', 'aria-label': 'Program output' });
   const result = h('div', { class: 'console-result' });
-  const body = h('div', { class: 'console-body', tabindex: '0' }, empty, out, result);
+  // Interactive input line (PC server, Run only). The font is 16px+ so iOS does not zoom when it is focused.
+  const inputField = h('input', {
+    class: 'console-input-field', type: 'text', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off',
+    spellcheck: 'false', enterkeyhint: 'send', 'aria-label': 'Program input: type a line and press Enter',
+  });
+  const sendBtn = h('button', { class: 'btn btn-secondary btn-sm console-input-send', type: 'submit' }, 'Send');
+  const inputRow = h('form', { class: 'console-input', hidden: true, autocomplete: 'off' },
+    h('span', { class: 'console-input-prompt', 'aria-hidden': 'true' }, '\u203A'), inputField, sendBtn);
+  let sendLine = null;
+  inputRow.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!sendLine) return;
+    const text = inputField.value;
+    inputField.value = '';
+    out.append(h('span', { class: 'out-user' }, text + '\n'));
+    scrollDown();
+    try { sendLine(text); } catch { /* ignore */ }
+    inputField.focus({ preventScroll: true });
+  });
+  const body = h('div', { class: 'console-body', tabindex: '0' }, empty, out, inputRow, result);
   const el = h('div', { class: 'console' }, head, body);
 
   let hasContent = false;
@@ -40,9 +62,24 @@ export function createConsole() {
       hasContent = false;
       sync();
       statusEl.textContent = '';
+      api.setInteractive(false);
     },
     setStatus(text) { statusEl.textContent = text || ''; },
-    setRunning(on) { el.classList.toggle('is-running', !!on); },
+    setRunning(on) {
+      el.classList.toggle('is-running', !!on);
+      if (!on) api.setInteractive(false);
+    },
+    setInteractive(on, send) {
+      sendLine = on ? send : null;
+      inputRow.hidden = !on;
+      inputField.value = '';
+      if (on) {
+        hasContent = true;
+        sync();
+        scrollDown();
+        inputField.focus({ preventScroll: true });
+      }
+    },
     showResult(res, opts = {}) {
       clear(result);
       if (!res) return;
@@ -54,7 +91,7 @@ export function createConsole() {
         if (res.stdout) out.append(h('span', { class: 'out-std' }, res.stdout));
         if (res.stderr) out.append(h('span', { class: 'out-err' }, res.stderr));
       }
-      if (res.error) result.append(errorCard(res.error, code));
+      if (res.error) result.append(errorCard(res.error, code, onGotoLine));
       const tests = res.tests || [];
       if (tests.length) result.append(testList(tests));
       if (mode === 'check' && !res.ok && !res.error && !tests.length && expected != null) {
@@ -91,14 +128,14 @@ function verdict(res, tests) {
     h('span', { class: 'verdict-icon' }, icon(ok ? 'shield' : 'x')), h('span', null, msg));
 }
 
-function errorCard(error, code) {
+function errorCard(error, code, onGotoLine) {
   const lines = String(code || '').split('\n');
   const line = error.line;
   const src = line && lines[line - 1] != null ? lines[line - 1] : null;
   const card = h('div', { class: 'errcard', role: 'alert' },
     h('div', { class: 'errcard-head' },
       h('span', { class: 'errcard-type' }, error.type || 'Error'),
-      line ? h('span', { class: 'errcard-line' }, `line ${line}`) : null),
+      line ? lineChip(line, onGotoLine) : null),
     h('p', { class: 'errcard-msg' }, error.message || ''));
   if (src !== null) {
     card.append(h('pre', { class: 'errcard-src' },
@@ -108,6 +145,15 @@ function errorCard(error, code) {
     card.append(h('details', { class: 'errcard-tb' }, h('summary', null, 'Full traceback'), h('pre', null, error.traceback)));
   }
   return card;
+}
+
+/** The "line N" chip: a button that scrolls the editor to that line (when a handler is given). */
+function lineChip(line, onGotoLine) {
+  if (typeof onGotoLine !== 'function') return h('span', { class: 'errcard-line' }, `line ${line}`);
+  return h('button', {
+    class: 'errcard-line is-link', type: 'button', title: 'Show this line in the editor',
+    'aria-label': `Go to line ${line} in the editor`, onClick: () => onGotoLine(line),
+  }, `line ${line}`);
 }
 
 function testList(tests) {

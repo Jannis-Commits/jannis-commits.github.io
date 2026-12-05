@@ -6,6 +6,10 @@
 //   getAchievements(state)             -> [{ id, title, description, icon, unlockedAt: ISO | null }]
 //   completeLesson(state, lesson, ctx) -> { xpGained, levelUp?, newAchievements[] }   (mutates state, does not save)
 //   updateStreak(state, now?)          -> the streak object (mutated)
+//   consultOracle(state, now?)         -> [achievement]  ("Consulted the Oracle", first answer; mutates, does not save)
+//   practiceStatus(state, now?)        -> { sessionsToday, sessionsLeft, totalSessions }   (practice mode)
+//   awardPracticeItem(state, now?)     -> { xpGained, levelUp? }          (3 XP for one correct practice item; mutates)
+//   finishPracticeSession(state, now?) -> { newAchievements, streak, ... }  (counts the session; mutates, does not save)
 import { localDay, previousDay } from './state.js';
 
 /* ----------------------------------------------------------------- levels */
@@ -71,6 +75,8 @@ export const ACHIEVEMENTS = [
   { id: 'no-hints', icon: '🧙', title: 'No hints needed', description: 'Defeat a boss without hints or the solution.', test: (c) => !!c.lesson.boss && !c.hinted && !c.peeked },
   { id: 'first-error-fixed', icon: '🐛', title: 'Bug Squasher', description: 'Pass a coding lesson after your code crashed.', test: (c) => c.lesson.type === 'code' && !!c.entry.errored },
   { id: 'night-owl', icon: '🦉', title: 'Night Owl', description: 'Complete a lesson between midnight and 5 am.', test: (c) => c.now.getHours() < 5 },
+  { id: 'sharpened-blade', icon: '⚔️', title: 'Sharpened Blade', description: 'Finish a practice session.', test: (c) => !!c.practice },
+  { id: 'oracle', icon: '🔮', title: 'Consulted the Oracle', description: 'Get your first answer from the Oracle.', test: (c) => !!c.oracle },
   { id: 'pc-server', icon: '🖥️', title: 'Power User', description: 'Complete a coding lesson with the PC server.', test: (c) => c.mode === 'server' && c.lesson.type === 'code' },
 ];
 
@@ -96,6 +102,63 @@ export function getStats(state, totals = {}, now = new Date()) {
   };
   if (totals.lessonsTotal != null) stats.lessonsTotal = totals.lessonsTotal;
   return stats;
+}
+
+/** Unlocks every not yet unlocked achievement whose test passes for `c`. Returns the newly unlocked ones. */
+function unlockAchievements(state, c, now) {
+  const newAchievements = [];
+  for (const a of ACHIEVEMENTS) {
+    if (state.achievements[a.id]) continue;
+    let ok = false;
+    try { ok = !!a.test(c); } catch { ok = false; }
+    if (!ok) continue;
+    state.achievements[a.id] = now.toISOString();
+    newAchievements.push({ id: a.id, title: a.title, description: a.description, icon: a.icon, unlockedAt: state.achievements[a.id] });
+  }
+  return newAchievements;
+}
+
+/* --------------------------------------------------------------- practice */
+
+export const PRACTICE = { sessionSize: 5, minLessons: 3, xpPerItem: 3, xpSessionsPerDay: 3 };
+
+/** Practice counters for today: `sessionsLeft` is how many more sessions still give XP today. */
+export function practiceStatus(state, now = new Date()) {
+  const p = state.practice || {};
+  const sessionsToday = p.day === localDay(now) ? (p.sessionsToday || 0) : 0;
+  return { sessionsToday, sessionsLeft: Math.max(0, PRACTICE.xpSessionsPerDay - sessionsToday), totalSessions: p.totalSessions || 0 };
+}
+
+/** 3 XP for one correctly answered practice item (the caller checks the daily cap and the solution reveal). */
+export function awardPracticeItem(state, now = new Date()) {
+  const before = levelInfo(state.xp);
+  state.xp += PRACTICE.xpPerItem;
+  const after = levelInfo(state.xp);
+  const out = { xpGained: PRACTICE.xpPerItem };
+  if (after.level > before.level) out.levelUp = { level: after.level, title: after.title, previousTitle: before.title };
+  return out;
+}
+
+/** A finished practice session: counts for the daily cap and the streak, may unlock "Sharpened Blade". */
+export function finishPracticeSession(state, now = new Date()) {
+  const today = localDay(now);
+  const p = state.practice || (state.practice = { day: null, sessionsToday: 0, totalSessions: 0 });
+  p.sessionsToday = p.day === today ? (p.sessionsToday || 0) + 1 : 1;
+  p.day = today;
+  p.totalSessions = (p.totalSessions || 0) + 1;
+  updateStreak(state, now);
+  const newAchievements = unlockAchievements(state, { state, lesson: {}, entry: {}, now, practice: true }, now);
+  return { newAchievements, streak: effectiveStreak(state, now), ...practiceStatus(state, now) };
+}
+
+/* ----------------------------------------------------------------- oracle */
+
+/** The first successful Oracle answer unlocks "Consulted the Oracle". Returns [achievement] (empty when already unlocked); mutates, does not save. */
+export function consultOracle(state, now = new Date()) {
+  const a = ACHIEVEMENTS.find((x) => x.id === 'oracle');
+  if (!a || state.achievements[a.id]) return [];
+  state.achievements[a.id] = now.toISOString();   // only this one: the other tests (e.g. "First Steps") must not fire here
+  return [{ id: a.id, title: a.title, description: a.description, icon: a.icon, unlockedAt: state.achievements[a.id] }];
 }
 
 /* ------------------------------------------------------------- completion */
@@ -141,15 +204,7 @@ export function completeLesson(state, lesson, ctx = {}) {
     hinted: !!entry.hinted, peeked: !!entry.peeked,
     chapterDone: allDone(ctx.chapterKeys), courseDone: allDone(ctx.courseKeys),
   };
-  const newAchievements = [];
-  for (const a of ACHIEVEMENTS) {
-    if (state.achievements[a.id]) continue;
-    let ok = false;
-    try { ok = !!a.test(c); } catch { ok = false; }
-    if (!ok) continue;
-    state.achievements[a.id] = now.toISOString();
-    newAchievements.push({ id: a.id, title: a.title, description: a.description, icon: a.icon, unlockedAt: state.achievements[a.id] });
-  }
+  const newAchievements = unlockAchievements(state, c, now);
 
   const after = levelInfo(state.xp);
   const result = { xpGained, newAchievements };

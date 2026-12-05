@@ -3,6 +3,9 @@
 //   const ed = createEditor(parentEl, { doc, readOnly, onChange, fontSize });
 //   ed.getValue() / ed.setValue(s) / ed.insertText(s) / ed.indent() / ed.focus() / ed.destroy() / ed.view
 //   (extras) ed.dedent(), ed.setFontSize(px), ed.setReadOnly(bool)
+//   ed.setErrorLine(line | null)  red-tinted line + warning marker in the gutter (1-based). Cleared by the next
+//                                 document change, by setValue() and by setErrorLine(null).
+//   ed.revealLine(line)           scroll to the line, put the caret there and focus the editor
 //
 // The theme is built purely from CSS custom properties (defined in css/tokens.css), each with a dark fallback.
 import {
@@ -10,6 +13,7 @@ import {
   highlightActiveLineGutter, drawSelection, highlightSpecialChars, history, historyKeymap,
   defaultKeymap, indentMore, indentLess, undo, redo, python, indentUnit, bracketMatching,
   indentOnInput, closeBrackets, closeBracketsKeymap, pythonHighlighting, SYN_FALLBACK,
+  StateField, StateEffect, Decoration, gutter, GutterMarker,
 } from "../../vendor/codemirror.js";
 
 const INDENT = "    ";
@@ -53,7 +57,49 @@ const theme = EditorView.theme({
   "&.cm-focused .cm-nonmatchingBracket": { backgroundColor: "rgba(255, 107, 107, 0.25)" },
   ".cm-specialChar": { color: "var(--syn-operator, #c0a7ff)" },
   ".cm-placeholder": { color: "var(--code-gutter-fg, #5b6785)" },
+  ".cm-errorLine": {
+    backgroundColor: "rgba(255, 93, 125, 0.16)",
+    boxShadow: "inset 3px 0 0 var(--crimson, #ff5d7d)",
+  },
+  ".cm-errorGutter": { width: "1.5em" },
+  ".cm-errorGutter .cm-gutterElement": { display: "flex", alignItems: "center", justifyContent: "center", padding: "0" },
+  ".cm-errorMarker": { color: "var(--crimson, #ff5d7d)", fontSize: "1em", lineHeight: "1" },
 }, { dark: true });
+
+// Error-line highlight: a StateField holds the line (1-based) and its decoration; any document change clears it.
+class ErrorMarker extends GutterMarker {
+  toDOM() {
+    const el = document.createElement("span");
+    el.className = "cm-errorMarker";
+    el.textContent = "\u26A0";
+    el.setAttribute("aria-label", "Error on this line");
+    return el;
+  }
+}
+const errorMarker = new ErrorMarker();
+const errorLineDeco = Decoration.line({ class: "cm-errorLine" });
+const setErrorEffect = StateEffect.define();
+const errorField = StateField.define({
+  create: () => ({ from: null, deco: Decoration.none }),
+  update(value, tr) {
+    for (const e of tr.effects) {
+      if (!e.is(setErrorEffect)) continue;
+      const n = e.value;
+      if (!Number.isInteger(n) || n < 1) return { from: null, deco: Decoration.none };
+      const from = tr.state.doc.line(Math.min(n, tr.state.doc.lines)).from;
+      return { from, deco: Decoration.set([errorLineDeco.range(from)]) };
+    }
+    if (tr.docChanged && value.from !== null) return { from: null, deco: Decoration.none };
+    return value;
+  },
+  provide: (f) => EditorView.decorations.from(f, (v) => v.deco),
+});
+const errorGutter = gutter({
+  class: "cm-errorGutter",
+  lineMarker(view, line) { return view.state.field(errorField).from === line.from ? errorMarker : null; },
+  lineMarkerChange(u) { return u.startState.field(errorField) !== u.state.field(errorField); },
+  initialSpacer: () => errorMarker,
+});
 
 // Syntax colours: the .syn-* classes are produced by pythonHighlighting (vendor bundle).
 const synRules = {};
@@ -92,6 +138,8 @@ export function createEditor(parentEl, { doc = "", readOnly = false, onChange = 
   ];
 
   const extensions = [
+    errorField,
+    errorGutter,
     lineNumbers(),
     highlightActiveLineGutter(),
     highlightSpecialChars(),
@@ -139,8 +187,17 @@ export function createEditor(parentEl, { doc = "", readOnly = false, onChange = 
   return {
     view,
     getValue() { return view.state.doc.toString(); },
+    setErrorLine(line) {
+      view.dispatch({ effects: setErrorEffect.of(line == null ? null : Math.floor(Number(line))) });
+    },
+    revealLine(line) {
+      const n = Math.min(Math.max(1, Math.floor(Number(line)) || 1), view.state.doc.lines);
+      const pos = view.state.doc.line(n).from;
+      view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: "center" }) });
+      view.focus();
+    },
     setValue(s) {
-      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: String(s ?? "") }, selection: { anchor: 0 } });
+      view.dispatch({ effects: setErrorEffect.of(null), changes: { from: 0, to: view.state.doc.length, insert: String(s ?? "") }, selection: { anchor: 0 } });
     },
     insertText(s) {
       // used by the on-screen code keys; honours selection, keeps the keyboard up
