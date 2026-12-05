@@ -3,6 +3,7 @@
 import { h, icon, clear, mascot, progressBar, platformBadge, lessonTypeIcon, lessonTypeLabel, prettify } from './components.js';
 import { toast } from './toast.js';
 import { isChapterUnlock, nextLesson } from '../unlock.js';
+import { mapEntrance } from './fx.js';
 
 const ROW = 112;       // vertical distance between stops (px)
 const PAD = 58;        // trail padding top/bottom (px)
@@ -122,7 +123,7 @@ export function renderQuestMap(el, { course, progress = {}, currentKey = null, m
     trail.insertAdjacentHTML('beforeend',
       `<svg class="trail-svg" viewBox="0 0 100 ${H}" preserveAspectRatio="none" aria-hidden="true">
         <path class="trail-base" d="${full}" vector-effect="non-scaling-stroke"/>
-        ${walked && n > 1 && states.some((s) => s !== 'locked') ? `<path class="trail-walked" d="${walked}" vector-effect="non-scaling-stroke"/>` : ''}
+        ${walked && n > 1 && states.some((s) => s !== 'locked') ? `<path class="trail-walked" data-ch="${ch.id}" data-reach="${reach}" d="${walked}" vector-effect="non-scaling-stroke"/>` : ''}
       </svg>`);
 
     ch.lessons.forEach((l, i) => {
@@ -142,7 +143,7 @@ export function renderQuestMap(el, { course, progress = {}, currentKey = null, m
           pcLocked ? h('span', { class: 'node-pc', title: 'Needs the PC server. Online you can skip it.' }, icon('monitor'), 'PC only') : null));
       const node = h('button', {
         class: `node is-${st === 'pc' ? 'pc-skip' : st}${boss ? ' is-boss' : ''} side-${side}${pcLocked ? ' is-pc' : ''}`, type: 'button',
-        style: { left: p.x + '%', top: p.y + 'px' },
+        style: { left: p.x + '%', top: p.y + 'px' }, 'data-key': l.key,
         'aria-label': `${l.title}. ${boss ? 'Boss. ' : ''}${pcLocked && st !== 'done' ? 'PC only. ' : ''}${st === 'done' ? 'Completed' : st === 'current' ? 'Up next' : st === 'pc' ? 'Skippable online' : 'Locked'}`,
         'aria-current': st === 'current' ? 'step' : null,
         onClick: () => {
@@ -185,6 +186,8 @@ export function renderQuestMap(el, { course, progress = {}, currentKey = null, m
       h('p', null, 'Every region cleared. The realm is yours.')));
   }
   el.append(map);
+
+  mapEntrance(el, course.id);   // newly unlocked stops pop, the walked trail draws in (js/ui/fx.js; skipped for reduced motion)
 
   // Bring the current stop into view.
   const cur = el.querySelector('.node.is-current');

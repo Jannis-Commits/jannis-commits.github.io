@@ -1,5 +1,7 @@
 // Toasts and celebration overlays (level-up, achievement unlocked).
 import { h, icon, mascot, button, levelEmblem } from './components.js';
+import { playSound } from '../sound.js';
+import { flyXp } from './fx.js';
 
 let host = null;
 function getHost() {
@@ -32,10 +34,17 @@ export function toast(message, { kind = 'info', icon: iconName, duration = 3200 
   };
   const t = setTimeout(close, duration);
   el.addEventListener('click', () => { clearTimeout(t); close(); });
+  close.el = el;
   return close;
 }
 
-export const xpToast = (amount) => toast(`+${amount} XP`, { kind: 'xp', duration: 2400 });
+/** "+N XP" toast: a tick, and a "+N" that flies from the toast to the level ring in the top bar. */
+export function xpToast(amount) {
+  const close = toast(`+${amount} XP`, { kind: 'xp', duration: 2400 });
+  playSound('xp');
+  requestAnimationFrame(() => requestAnimationFrame(() => flyXp(amount, close.el)));   // after the toast has slid into place
+  return close;
+}
 
 /* ---------------------------------------------------------- celebrations */
 
@@ -96,6 +105,7 @@ function confetti() {
 /** Full-screen level-up moment. Resolves when dismissed. */
 export function celebrateLevelUp({ level, title, previousTitle } = {}) {
   return enqueue((finish) => {
+    playSound('levelUp');
     const btn = button({ label: 'Onward', kind: 'gold', cls: 'btn-lg', onClick: finish });
     const content = h('div', { class: 'celebrate celebrate-level', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': `Level up! You reached level ${level}` },
       h('div', { class: 'celebrate-rays', 'aria-hidden': 'true' }),
@@ -112,10 +122,13 @@ export function celebrateLevelUp({ level, title, previousTitle } = {}) {
 /** Achievement unlocked card. achievement = { title, description, icon? } */
 export function celebrateAchievement(achievement = {}) {
   return enqueue((finish) => {
+    playSound('achievement');
     const btn = button({ label: 'Nice', kind: 'gold', onClick: finish });
-    const content = h('div', { class: 'celebrate celebrate-ach', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': `Achievement unlocked: ${achievement.title}` },
+    const rarity = ['common', 'rare', 'epic', 'legendary'].includes(achievement.rarity) ? achievement.rarity : 'common';
+    const content = h('div', { class: `celebrate celebrate-ach rarity-${rarity}`, role: 'alertdialog', 'aria-modal': 'true', 'aria-label': `Achievement unlocked: ${achievement.title}` },
       h('p', { class: 'celebrate-kicker' }, 'Achievement unlocked'),
       h('div', { class: 'ach-medal' }, achievement.icon && achievement.icon.length <= 4 ? h('span', { class: 'ach-emoji' }, achievement.icon) : icon('trophy')),
+      h('span', { class: `rarity-tag is-${rarity}` }, rarity),
       h('h2', { class: 'celebrate-title' }, achievement.title || 'Achievement'),
       achievement.description ? h('p', { class: 'celebrate-sub' }, achievement.description) : null,
       btn);
