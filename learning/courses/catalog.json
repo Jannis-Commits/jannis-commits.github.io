@@ -44,7 +44,7 @@
     "icon": "🧮",
     "accent": "#7aa2ff",
     "platform": "any",
-    "status": "stub",
+    "status": "full",
     "difficulty": "intermediate",
     "order": 4,
     "chapterCount": 6
