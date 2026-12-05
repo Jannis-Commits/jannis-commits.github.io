@@ -24,6 +24,7 @@ learning/
     main.js            boot: initRuntime(), loadCatalog(), router start
     router.js          hash routes: #/  #/course/<courseId>  #/lesson/<courseId>/<chapterId>/<slug>  #/profile  #/practice  #/practice/<n>
     state.js           progress (localStorage) + export/import
+    unlock.js          what blocks what: course-wide or per-chapter unlocking (course.json "unlock"), "next lesson"
     practice.js        practice mode logic (pool, weighted draw, in-progress session in sessionStorage)
     gamify.js          XP → level, titles, streak, achievements
     oracle.js          the Oracle (AI tutor): OpenRouter client, prompt builder, settings (see "Oracle")
@@ -73,11 +74,13 @@ learning/
 {
   "id": "python-basics",
   "title": "Python Basics",
+  "unlock": "course",           // optional: "course" (default) | "chapter", see below
   "chapters": [
     {
       "id": "01-first-steps",
       "title": "First Steps",
       "description": "print(), comments and reading errors",
+      "recommended": "After Python Basics",   // optional: a chip on the map's region header
       "lessons": [
         { "slug": "01-hello", "title": "Hello, World", "type": "code", "runtime": "any" },
         { "slug": "09-boss", "title": "Boss: The Banner", "type": "code", "runtime": "any", "boss": true }
@@ -87,6 +90,12 @@ learning/
 }
 ```
 Lesson **key** (used for progress) = `"<courseId>/<chapterId>/<slug>"`. Lessons unlock in order. The first unfinished lesson is "current". Every chapter ends with a `boss: true` project lesson.
+
+Optional fields:
+- **`unlock`** (course level): `"course"` (default, same as leaving it out) unlocks lessons in order across the whole course. `"chapter"` makes every chapter its own track: lessons unlock in order *within their chapter* and each chapter's first lesson is always open. The **Projects** course uses it (each chapter is one project, its lessons are milestones). The rules live in `js/unlock.js` and are used by `main.js` and `ui/questmap.js`.
+- **`recommended`** (chapter level): short free text such as `"After Python Basics"`. The quest map shows it as a "📌" chip on the region header. It is advice only and never locks anything.
+- In a `"chapter"` course the map labels regions "Project N" and shows the milestone count on the region header.
+- `validate_content.py` rejects any other `unlock` value and an empty `recommended`.
 
 ### Lesson file `courses/<courseId>/<chapterId>/<slug>.md`
 
@@ -335,7 +344,7 @@ Pure renderers; `js/main.js` supplies data and callbacks.
 ## Integration rules (`js/main.js`)
 
 - **Run** = `execute({ mode: 'run', code, stdin, check, tests, expected, files })`, streaming into the console. **Submit** = `mode: 'check'` with the lesson's `check/tests/expected`. Both send `lesson.files` as the harness `files` field (when the lesson has data files). GUI lessons add `gui: true`, and `as_main: false` in check mode. An error's traceback is shown once, from `result.error` (it is not repeated in `stderr`). On a pass: complete, XP toast, level-up and achievement celebrations, `markComplete`.
-- **Unlocking**: lessons unlock in order per course (all earlier lessons of the course must be done). Opening a locked lesson by URL redirects to the course map with a toast. The first unfinished lesson is "current". Online (Pyodide), `runtime: pc` lessons can be opened and read but Run/Submit are disabled (`canRun`). They are **skipped for unlocking**: they never block the lessons after them, stay uncompleted, and the map shows them as "PC only" nodes (dashed, monitor icon); "current"/"Begin quest"/"Continue" point at the first undone lesson that can run here. A course whose remaining lessons are all PC-only shows "Online lessons cleared" (or "Needs the PC server"). In PC mode nothing changes.
+- **Unlocking**: lessons unlock in order per course (all earlier lessons of the course must be done). With `"unlock": "chapter"` in course.json only the earlier lessons of the *same chapter* count (every chapter's first lesson is open); the map then has one open stop per chapter, the mascot and "Continue quest"/"Up next" point at the chapter the learner started and has not finished (else the first chapter with work left), and `js/unlock.js` (`blockerOf`, `nextLesson`) holds the shared rule. Opening a locked lesson by URL redirects to the course map with a toast. The first unfinished lesson is "current". Online (Pyodide), `runtime: pc` lessons can be opened and read but Run/Submit are disabled (`canRun`). They are **skipped for unlocking**: they never block the lessons after them, stay uncompleted, and the map shows them as "PC only" nodes (dashed, monitor icon); "current"/"Begin quest"/"Continue" point at the first undone lesson that can run here. A course whose remaining lessons are all PC-only shows "Online lessons cleared" (or "Needs the PC server"). In PC mode nothing changes.
 - **Two tabs**: `main.js` listens for the `storage` event on `pyquest-save`, calls `store.reloadFromStorage()` (updates the live state object in place; drafts typed here and not yet saved are kept), then refreshes the top bar and the current view. An open lesson is re-rendered only if it was completed in the other tab and nothing is running here.
 - `warmup()` (Pyodide preload) starts when a code lesson opens in Pyodide mode.
 - Mode detection (`runtime/index.js`) only probes `api/health` on `http:` pages, so the https online site makes no request and logs no 404. On a plain static http server the probe 404 is expected.

@@ -11,6 +11,8 @@ Checks
   * front matter is valid, every chapter ends with a boss, every quiz question has exactly one '*'
   * every `code` lesson: the solution must PASS in check mode and the starter must FAIL
     (unless check is manual/none); `output` lessons: running `show` must print `expected`
+  * course.json `unlock` is "course" (default) or "chapter" (each chapter unlocks on its own); a chapter's optional
+    `recommended` is a non-empty string (shown on the quest map)
   * catalog courses with status stub/soon and no course.json yet are only a warning (app shows "Coming soon");
     status full requires a course.json
   * `<lang> file:<name>` data fences are passed to the harness (`files`) for every run
@@ -43,6 +45,7 @@ CHECKS = ("tests", "stdout", "manual", "none")
 PLATFORMS = ("any", "pc", "mixed")
 STATUSES = ("full", "stub", "soon")
 DIFFICULTIES = ("beginner", "intermediate", "advanced")
+UNLOCKS = ("course", "chapter")   # course.json "unlock": lessons unlock across the course (default) or per chapter
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 
@@ -329,6 +332,9 @@ def validate_course(root, entry, report, timeout, run=run_harness, execute=True)
     if course.get("title") != entry.get("title"):
         report.global_errors.append(prefix + "title differs: catalog %r vs course.json %r"
                                     % (entry.get("title"), course.get("title")))
+    unlock = course.get("unlock")
+    if unlock is not None and unlock not in UNLOCKS:
+        report.global_errors.append(prefix + "course.json unlock %r is not one of %s" % (unlock, "|".join(UNLOCKS)))
     chapters = course.get("chapters")
     if not isinstance(chapters, list) or not chapters:
         report.global_errors.append(prefix + "course.json has no chapters")
@@ -351,6 +357,9 @@ def validate_course(root, entry, report, timeout, run=run_harness, execute=True)
         listed_dirs.add(chid)
         if not ch.get("title"):
             report.global_errors.append(cprefix + "missing title")
+        rec = ch.get("recommended")
+        if rec is not None and not (isinstance(rec, str) and rec.strip()):
+            report.global_errors.append(cprefix + "recommended must be a non-empty string")
         chapter_dir = os.path.join(course_dir, chid)
         if not os.path.isdir(chapter_dir):
             report.global_errors.append(cprefix + "folder does not exist")

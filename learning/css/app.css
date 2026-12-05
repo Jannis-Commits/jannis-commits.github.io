@@ -262,6 +262,9 @@ code, kbd, pre, samp { font-family: var(--font-mono); }
 .region-no { font-size: var(--fs-sm); font-weight: 700; color: var(--region); margin-bottom: 2px; }
 .region-head h2 { font-size: var(--fs-xl); font-weight: 800; }
 .region-desc { color: var(--text-2); margin-top: 4px; }
+.region-meta { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-top: 10px; }
+.region-tag { display: inline-flex; align-items: center; gap: 5px; min-height: 22px; padding: 0 9px; border-radius: 99px; font-size: var(--fs-xs); font-weight: 700; color: var(--text-2); background: rgba(0, 0, 0, 0.28); border: 1px solid var(--line); border: 1px solid color-mix(in srgb, var(--region) 30%, var(--line)); white-space: nowrap; }
+.region-rec { color: var(--gold-hi); background: rgba(246, 196, 83, 0.12); border-color: rgba(246, 196, 83, 0.3); }
 .region-prog { position: relative; display: grid; gap: 6px; min-width: 120px; justify-items: end; font-weight: 700; font-size: var(--fs-sm); color: var(--text-2); font-variant-numeric: tabular-nums; }
 .region-prog .bar { width: 120px; }
 .region.is-locked .region-head { filter: saturate(0.4); opacity: 0.8; }

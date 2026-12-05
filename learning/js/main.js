@@ -17,6 +17,7 @@ import { initRuntime, getMode, getInfo, canRun, execute, warmup } from './runtim
 import * as practiceLogic from './practice.js';
 import { PRACTICE, practiceStatus, awardPracticeItem, finishPracticeSession } from './gamify.js';
 import { renderPracticeIntro, renderPracticeSummary } from './ui/practice.js';
+import { blockerOf, nextLesson } from './unlock.js';
 
 const params = new URLSearchParams(location.search);
 if (params.get('content')) setContentBase(params.get('content'));
@@ -124,7 +125,8 @@ async function homeRoute() {
     const course = courseCache.get(c.id);
     const flat = course ? flatLessons(course) : [];
     const done = flat.filter((l) => progress[l.key] && progress[l.key].done).length;
-    const next = flat.find((l) => !(progress[l.key] && progress[l.key].done) && canRun(l)); // PC-only lessons are skipped online
+    // PC-only lessons are skipped online; `unlock: "chapter"` courses (Projects) continue in the started chapter
+    const next = course ? nextLesson(course, (l) => !!(progress[l.key] && progress[l.key].done), canRun) : null;
     progressByCourse[c.id] = { done, total: flat.length, nextTitle: next && done ? next.title : null };
     // A course whose course.json is missing is shown as "Coming soon".
     return missingCourses.has(c.id) ? { ...c, status: 'soon' } : c;
@@ -173,7 +175,8 @@ async function lessonRoute({ courseId, chapterId, slug }) {
   if (idx < 0) return notFound('That lesson is not on the map.');
   // Lessons unlock in order: every earlier lesson of the course must be done. Online (Pyodide), PC-only lessons
   // cannot run, so they are skipped here: they never block the lessons after them (canRun is true in PC mode).
-  const blocker = flat.slice(0, idx).find((l) => !store.isDone(l.key) && canRun(l));
+  // With `"unlock": "chapter"` (Projects) the order only counts within the lesson's own chapter.
+  const blocker = blockerOf(course, key, (l) => store.isDone(l.key), canRun);
   if (blocker && !store.isDone(key)) {
     toast(`Finish "${blocker.title}" first.`, { kind: 'info', icon: 'lock' });
     navigate(hrefs.course(courseId));
