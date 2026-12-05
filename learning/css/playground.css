@@ -74,3 +74,7 @@
   .pg-list { max-height: none; }
 }
 @media (pointer: coarse) { .pg-act { min-width: var(--tap); width: var(--tap); } }
+/* Phones: while offline the compact "45/100" XP readout gives way to the chip (the level emblem stays). */
+@media (max-width: 440px) {
+  .hud:has(.offline-chip:not([hidden])) .hud-xp-compact { display: none; }
+}

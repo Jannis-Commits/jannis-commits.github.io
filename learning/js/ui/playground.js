@@ -232,6 +232,12 @@ export async function renderPlayground(el, { sharedCode = null, fontSize = 15, o
       }
       listEl.append(li);
     }
+    const curLi = listEl.querySelector('.is-current');   // keep the open snippet visible in a long list
+    if (curLi) {
+      const top = curLi.offsetTop - listEl.offsetTop;
+      if (top < listEl.scrollTop) listEl.scrollTop = top;
+      else if (top + curLi.offsetHeight > listEl.scrollTop + listEl.clientHeight) listEl.scrollTop = top + curLi.offsetHeight - listEl.clientHeight;
+    }
   }
 
   function loadSnippetIntoEditor() {
