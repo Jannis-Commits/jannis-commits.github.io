@@ -66,6 +66,7 @@ export function createOraclePanel({ getContext, onUse } = {}) {
   const first = (getContext && getContext()) || {};
   const lessonKey = (first.lesson && first.lesson.key) || 'lesson';
   const lessonType = (first.lesson && first.lesson.type) || 'code';
+  const free = !first.lesson || !!first.lesson.playground;   // Playground: free practice, the Oracle may help directly
 
   if (!isConfigured()) return setupCard();
 
@@ -91,7 +92,7 @@ export function createOraclePanel({ getContext, onUse } = {}) {
     h('div', { class: 'o-head-text' }, h('h2', { class: 'o-title' }, 'The Oracle')), clearBtn);
 
   const hintBtn = h('button', { class: 'btn btn-oracle o-quick', type: 'button', onClick: () => send('hint') },
-    h('span', { class: 'o-emoji', 'aria-hidden': 'true' }, '\u{1F4A1}'), h('span', { class: 'btn-label' }, 'Give me a hint'));
+    h('span', { class: 'o-emoji', 'aria-hidden': 'true' }, '\u{1F4A1}'), h('span', { class: 'btn-label' }, free ? 'Give me an idea' : 'Give me a hint'));
   const errorBtn = h('button', { class: 'btn btn-oracle o-quick', type: 'button', onClick: () => send('error') },
     h('span', { class: 'o-emoji', 'aria-hidden': 'true' }, '\u{1F50D}'), h('span', { class: 'btn-label' }, 'Explain my error'));
   const quick = h('div', { class: 'o-quick-row' }, hintBtn, lessonType === 'code' || lessonType === 'output' ? errorBtn : null);
@@ -110,7 +111,17 @@ export function createOraclePanel({ getContext, onUse } = {}) {
   stopBtn.hidden = true;
   const form = h('form', { class: 'o-form', onSubmit: (e) => { e.preventDefault(); submitText(); } }, input, sendBtn, stopBtn);
 
-  const root = h('section', { class: 'oracle-panel', 'aria-label': 'Ask the Oracle' }, head, quick, threadEl, form);
+  // Offline (PWA): the Oracle talks to openrouter.ai, so it cannot answer without internet.
+  const offlineNote = h('p', { class: 'o-offline', role: 'status', hidden: navigator.onLine !== false }, icon('wifiOff'), 'The Oracle needs internet. Connect to ask a question.');
+  const root = h('section', { class: 'oracle-panel', 'aria-label': 'Ask the Oracle' }, head, offlineNote, quick, threadEl, form);
+  let seenAttached = false;
+  const onNet = () => {
+    if (root.isConnected) seenAttached = true;
+    else if (seenAttached) { window.removeEventListener('online', onNet); window.removeEventListener('offline', onNet); return; }
+    offlineNote.hidden = navigator.onLine !== false;
+  };
+  window.addEventListener('online', onNet);
+  window.addEventListener('offline', onNet);
 
   /* ---- rendering ---- */
   function bubble(entry) {
@@ -174,7 +185,7 @@ export function createOraclePanel({ getContext, onUse } = {}) {
     if (streaming) return;
     if (!isConfigured()) { root.replaceWith(setupCard()); return; }
     const ctx = (getContext && getContext()) || {};
-    const label = kind === 'hint' ? 'Give me a hint' : kind === 'error' ? 'Explain my error' : text;
+    const label = kind === 'hint' ? (free ? 'Give me an idea' : 'Give me a hint') : kind === 'error' ? 'Explain my error' : text;
     const history = historyForModel();
     thread.push({ role: 'user', text: label, kind });
     const entry = { role: 'oracle', text: '', kind };

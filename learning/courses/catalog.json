@@ -13,6 +13,18 @@
     "order": 1
   },
   {
+    "id": "projects",
+    "title": "Projects",
+    "tagline": "Build real programs, step by step",
+    "description": "Six guided builds: a text adventure, a bank tracker, secret codes, a Sudoku solver, a dungeon generator and the Game of Life. Each project unlocks on its own.",
+    "icon": "🏗️",
+    "accent": "#ff8fab",
+    "platform": "any",
+    "status": "full",
+    "difficulty": "intermediate",
+    "order": 2
+  },
+  {
     "id": "backend",
     "title": "Backend Development",
     "tagline": "HTTP, JSON and your first API",
@@ -22,7 +34,7 @@
     "platform": "mixed",
     "status": "stub",
     "difficulty": "intermediate",
-    "order": 2
+    "order": 3
   },
   {
     "id": "numpy",
@@ -32,9 +44,10 @@
     "icon": "🧮",
     "accent": "#7aa2ff",
     "platform": "any",
-    "status": "stub",
+    "status": "full",
     "difficulty": "intermediate",
-    "order": 3
+    "order": 4,
+    "chapterCount": 6
   },
   {
     "id": "data-science",
@@ -46,7 +59,7 @@
     "platform": "any",
     "status": "stub",
     "difficulty": "intermediate",
-    "order": 4
+    "order": 5
   },
   {
     "id": "algorithms",
@@ -58,7 +71,7 @@
     "platform": "any",
     "status": "stub",
     "difficulty": "advanced",
-    "order": 5
+    "order": 6
   },
   {
     "id": "automation",
@@ -70,7 +83,7 @@
     "platform": "mixed",
     "status": "stub",
     "difficulty": "intermediate",
-    "order": 6
+    "order": 7
   },
   {
     "id": "pygame",
@@ -82,7 +95,7 @@
     "platform": "pc",
     "status": "stub",
     "difficulty": "intermediate",
-    "order": 7
+    "order": 8
   },
   {
     "id": "ursina",
@@ -94,6 +107,6 @@
     "platform": "pc",
     "status": "stub",
     "difficulty": "advanced",
-    "order": 8
+    "order": 9
   }
 ]

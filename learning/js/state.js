@@ -4,6 +4,7 @@
 //   save() / scheduleSave()     -> write now / write after a short debounce (code drafts)
 //   setDraft(key, code), getDraft(key)
 //   markAttempt(key, {errored}) -> counts a Submit; remembers that the learner hit an error on this lesson
+//   markQuizMiss(key)          -> the learner picked a wrong quiz answer here (a quiz without any is "flawless")
 //   markError(key)             -> remember that the code crashed here ("first error fixed")
 //   markHint(key), markSolution(key) -> remember that help was used (counts for "No hints needed")
 //   isDone(key), progressMap()  -> { [key]: { done } } for the quest map
@@ -15,7 +16,7 @@
 //
 // Shape (docs/ARCHITECTURE.md, "Progress state"):
 //   { version, createdAt, xp, streak:{current,best,lastDay}, lessons:{key:{done,completedAt,attempts,xp,...}},
-//     code:{key:src}, achievements:{id:ISO}, settings:{fontSize,sound}, practice:{day,sessionsToday,totalSessions} }
+//     code:{key:src}, achievements:{id:ISO}, settings:{fontSize,sound,volume}, practice:{day,sessionsToday,totalSessions} }
 // SAVE_VERSION + MIGRATIONS follow the same pattern as TechGame/js/state.js.
 
 export const SAVE_KEY = 'pyquest-save';
@@ -28,7 +29,7 @@ const MIGRATIONS = {
   2: (s) => { if (!s.practice) s.practice = { day: null, sessionsToday: 0, totalSessions: 0 }; },
 };
 
-const DEFAULT_SETTINGS = { fontSize: 15, sound: false };
+const DEFAULT_SETTINGS = { fontSize: 15, sound: false, volume: 0.6 };   // sound is OFF by default; volume 0..1 (js/sound.js)
 
 export function newState() {
   return {
@@ -92,14 +93,15 @@ function sanitize(raw) {
     if (!isObj(v) || !/^[^/]+\/[^/]+\/[^/]+$/.test(key)) continue;
     const entry = { done: v.done === true, attempts: Math.max(0, Math.floor(num(v.attempts))), xp: Math.max(0, Math.round(num(v.xp))) };
     if (typeof v.completedAt === 'string') entry.completedAt = v.completedAt;
-    for (const flag of ['boss', 'hinted', 'peeked', 'errored']) if (v[flag] === true) entry[flag] = true;
+    for (const flag of ['boss', 'hinted', 'peeked', 'errored', 'quizMiss', 'flawless']) if (v[flag] === true) entry[flag] = true;
     s.lessons[key] = entry;
   }
   for (const [key, v] of Object.entries(isObj(raw.code) ? raw.code : {})) if (typeof v === 'string') s.code[key] = v;
   for (const [id, v] of Object.entries(isObj(raw.achievements) ? raw.achievements : {})) if (typeof v === 'string') s.achievements[id] = v;
   if (isObj(raw.settings)) {
     const fs = num(raw.settings.fontSize, DEFAULT_SETTINGS.fontSize);
-    s.settings = { fontSize: Math.min(28, Math.max(10, Math.round(fs))), sound: raw.settings.sound === true };
+    const vol = num(raw.settings.volume, DEFAULT_SETTINGS.volume);   // older saves have no volume: the default is enough, no migration
+    s.settings = { fontSize: Math.min(28, Math.max(10, Math.round(fs))), sound: raw.settings.sound === true, volume: Math.min(1, Math.max(0, Math.round(vol * 100) / 100)) };
   }
   if (isObj(raw.practice)) {
     s.practice = {
@@ -213,6 +215,12 @@ export function markAttempt(key, { errored = false } = {}) {
 export function markError(key) {
   const e = lessonEntry(key, true);
   if (!e.errored) { e.errored = true; save(); }
+}
+
+/** A wrong quiz answer on this (not yet completed) lesson: it can no longer count as flawless. */
+export function markQuizMiss(key) {
+  const e = lessonEntry(key, true);
+  if (!e.quizMiss) { e.quizMiss = true; save(); }
 }
 
 export function markHint(key) {

@@ -12,11 +12,16 @@ import { toast, xpToast, celebrateLevelUp, celebrateAchievement } from './ui/toa
 import { startRouter, navigate, hrefs } from './router.js';
 import { loadCatalog, loadCourse, loadLesson, normalizeOutput, setContentBase } from './content.js';
 import * as store from './state.js';
-import { completeLesson, getStats, getAchievements, consultOracle } from './gamify.js';
+import { completeLesson, getStats, getAchievements, consultOracle, snippetsSaved } from './gamify.js';
+import { initSound, playSound } from './sound.js';
 import { initRuntime, getMode, getInfo, canRun, execute, warmup } from './runtime/index.js';
 import * as practiceLogic from './practice.js';
 import { PRACTICE, practiceStatus, awardPracticeItem, finishPracticeSession } from './gamify.js';
 import { renderPracticeIntro, renderPracticeSummary } from './ui/practice.js';
+import { blockerOf, nextLesson } from './unlock.js';
+import { initPwa } from './pwa.js';
+
+initSound();   // sound is off until the learner turns it on; this only installs the gesture unlock and the button tap
 
 const params = new URLSearchParams(location.search);
 if (params.get('content')) setContentBase(params.get('content'));
@@ -55,6 +60,17 @@ async function loadKnownCourses() {
 }
 
 const lessonsTotal = () => [...courseCache.values()].reduce((n, c) => n + flatLessons(c).length, 0);
+/** What the achievements need to know about the loaded courses: chapters with their lesson keys (read from course.json, never hard-coded). */
+function coursesInfo() {
+  const out = {};
+  for (const [id, c] of courseCache) {
+    out[id] = {
+      chapterCount: c.chapterCount || 0,
+      chapters: c.chapters.map((ch) => ({ id: ch.id, keys: ch.lessons.map((l) => l.key), quizKeys: ch.lessons.filter((l) => l.type === 'quiz').map((l) => l.key) })),
+    };
+  }
+  return out;
+}
 const currentStats = () => getStats(store.getState(), { lessonsTotal: lessonsTotal() });
 
 /** The Oracle gave an answer: the first one unlocks "Consulted the Oracle". */
@@ -64,6 +80,14 @@ async function onOracleUse() {
   store.save();
   for (const a of unlocked) await celebrateAchievement(a);
 }
+
+/** The Playground saved a snippet (it dispatches `pyquest:snippets` with { count }): 5 snippets unlock "Tinkerer". */
+window.addEventListener('pyquest:snippets', async (e) => {
+  const unlocked = snippetsSaved(store.getState(), e && e.detail && e.detail.count);
+  if (!unlocked.length) return;
+  store.save();
+  for (const a of unlocked) await celebrateAchievement(a);
+});
 
 /* ------------------------------------------------------------------ shell */
 
@@ -84,7 +108,7 @@ function refreshTopbar() {
 function setView(name, title) {
   appEl.dataset.route = name;
   document.title = title ? `${title} - PyQuest` : 'PyQuest';
-  if (topbar) topbar.setActive(name === 'profile' ? 'profile' : 'home');
+  if (topbar) topbar.setActive(name === 'profile' ? 'profile' : name === 'playground' ? 'playground' : 'home');
   viewEl.scrollTop = 0;
 }
 
@@ -124,7 +148,8 @@ async function homeRoute() {
     const course = courseCache.get(c.id);
     const flat = course ? flatLessons(course) : [];
     const done = flat.filter((l) => progress[l.key] && progress[l.key].done).length;
-    const next = flat.find((l) => !(progress[l.key] && progress[l.key].done) && canRun(l)); // PC-only lessons are skipped online
+    // PC-only lessons are skipped online; `unlock: "chapter"` courses (Projects) continue in the started chapter
+    const next = course ? nextLesson(course, (l) => !!(progress[l.key] && progress[l.key].done), canRun) : null;
     progressByCourse[c.id] = { done, total: flat.length, nextTitle: next && done ? next.title : null };
     // A course whose course.json is missing is shown as "Coming soon".
     return missingCourses.has(c.id) ? { ...c, status: 'soon' } : c;
@@ -165,6 +190,7 @@ async function lessonRoute({ courseId, chapterId, slug }) {
     lesson = await loadLesson(courseId, chapterId, slug);
   } catch (e) {
     console.warn('[PyQuest] cannot open lesson', e);
+    if (navigator.onLine === false) return notFound('This lesson is not saved for offline use yet. Open it once while you are online.', 'You are offline');
     return notFound('That lesson is not on the map.');
   }
   const key = lesson.key;
@@ -173,7 +199,8 @@ async function lessonRoute({ courseId, chapterId, slug }) {
   if (idx < 0) return notFound('That lesson is not on the map.');
   // Lessons unlock in order: every earlier lesson of the course must be done. Online (Pyodide), PC-only lessons
   // cannot run, so they are skipped here: they never block the lessons after them (canRun is true in PC mode).
-  const blocker = flat.slice(0, idx).find((l) => !store.isDone(l.key) && canRun(l));
+  // With `"unlock": "chapter"` (Projects) the order only counts within the lesson's own chapter.
+  const blocker = blockerOf(course, key, (l) => store.isDone(l.key), canRun);
   if (blocker && !store.isDone(key)) {
     toast(`Finish "${blocker.title}" first.`, { kind: 'info', icon: 'lock' });
     navigate(hrefs.course(courseId));
@@ -199,7 +226,7 @@ async function lessonRoute({ courseId, chapterId, slug }) {
     if (completing || store.isDone(key)) return;
     completing = true;
     const res = completeLesson(store.getState(), lesson, {
-      usedHints: !!entry().hinted, usedSolution: !!entry().peeked, mode: getMode(), chapterKeys, courseKeys,
+      usedHints: !!entry().hinted, usedSolution: !!entry().peeked, mode: getMode(), chapterKeys, courseKeys, courses: coursesInfo(),
     });
     store.save();
     refreshTopbar();
@@ -225,10 +252,11 @@ async function lessonRoute({ courseId, chapterId, slug }) {
     ctl.setRunning(false);
     ctl.setStatus('');
     const errType = res.error && res.error.type;
-    if (res.error && errType !== 'Stopped' && errType !== 'HarnessError') store.markError(key);
+    if (res.error && errType !== 'Stopped' && errType !== 'HarnessError' && errType !== 'Offline') store.markError(key);
     if (errType === 'Stopped') { ctl.appendOutput('stderr', 'Stopped.\n'); return; }
     ctl.showResult(res, { mode: isCheck ? 'check' : 'run' });
     if (isCheck) {
+      playSound(res.ok ? 'correct' : 'wrong');
       if (!store.isDone(key)) store.markAttempt(key);
       if (res.ok) await complete();
     }
@@ -237,6 +265,7 @@ async function lessonRoute({ courseId, chapterId, slug }) {
   function checkAnswer(answer) {
     const ok = normalizeOutput(answer) === normalizeOutput(lesson.expected);
     ctl.showResult({ ok }, { mode: 'check' });
+    playSound(ok ? 'correct' : 'wrong');
     if (!store.isDone(key)) store.markAttempt(key);
     if (ok) complete();
   }
@@ -249,6 +278,7 @@ async function lessonRoute({ courseId, chapterId, slug }) {
     onCodeChange: (code) => store.setDraft(key, code),
     onComplete: complete,
     onOracleUse,
+    onQuizWrong: () => { if (!store.isDone(key)) store.markQuizMiss(key); },
     onRevealHint: () => { if (!store.isDone(key)) store.markHint(key); },
     onRevealSolution: () => { if (!store.isDone(key)) store.markSolution(key); },
     onNext: () => lesson.next && navigate(hrefs.lessonKey(lesson.next.key)),
@@ -264,6 +294,16 @@ async function lessonRoute({ courseId, chapterId, slug }) {
     store.save();
     ctl.destroy();
   };
+}
+
+/** Free playground (js/ui/playground.js, loaded on demand). `code` = a shared snippet from #/playground?code=... */
+async function playgroundRoute({ code }) {
+  setView('playground', 'Playground');
+  clear(viewEl);
+  const root = h('div', { class: 'lesson-host playground-host' });
+  viewEl.append(root);
+  const { renderPlayground } = await import('./ui/playground.js');
+  return renderPlayground(root, { sharedCode: code, fontSize: store.getState().settings.fontSize, onOracleUse });
 }
 
 async function profileRoute() {
@@ -329,6 +369,7 @@ async function finishPractice(session) {
   };
   practiceLogic.saveSession(session);
   navigate(hrefs.practice());
+  playSound('practiceDone');
   for (const a of res.newAchievements) await celebrateAchievement(a);
 }
 
@@ -431,12 +472,14 @@ async function practiceItem(session, idx) {
     ctl.setStatus('');
     if (res.error && res.error.type === 'Stopped') { ctl.appendOutput('stderr', 'Stopped.\n'); return; }
     ctl.showResult(res, { mode: isCheck ? 'check' : 'run' });
+    if (isCheck) playSound(res.ok ? 'correct' : 'wrong');
     if (isCheck && res.ok) await complete();
   }
 
   function checkAnswer(answer) {
     const ok = normalizeOutput(answer) === normalizeOutput(lesson.expected);
     ctl.showResult({ ok }, { mode: 'check' });
+    playSound(ok ? 'correct' : 'wrong');
     if (ok) complete();
   }
 
@@ -473,7 +516,8 @@ async function practiceItem(session, idx) {
 await initRuntime();
 try { await loadKnownCourses(); } catch (e) { console.warn('[PyQuest] could not preload courses', e); }
 refreshTopbar();
-router = startRouter({ home: homeRoute, course: courseRoute, lesson: lessonRoute, profile: profileRoute, practice: practiceRoute, notFound: () => notFound(), error: onError });
+initPwa();   // service worker + offline/update handling (no-op where service workers are unavailable)
+router = startRouter({ home: homeRoute, course: courseRoute, lesson: lessonRoute, profile: profileRoute, playground: playgroundRoute, practice: practiceRoute, notFound: () => notFound(), error: onError });
 
 /* ------------------------------------------------------- two tabs: keep in sync */
 

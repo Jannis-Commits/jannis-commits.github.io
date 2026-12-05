@@ -154,6 +154,9 @@ export function createEditor(parentEl, { doc = "", readOnly = false, onChange = 
     pythonHighlighting,
     highlightActiveLine(),
     Prec.high(keymap.of(tabKeys)),
+    // Ctrl/Cmd+Enter is "Run" (handled by the lesson / playground on the surrounding element). Without this the default
+    // keymap would also insert a blank line (insertBlankLine) before every run.
+    Prec.high(keymap.of([{ key: "Mod-Enter", run: () => true }])),
     keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap]),
     theme,
     syntaxTheme,

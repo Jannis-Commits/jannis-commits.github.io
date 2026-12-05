@@ -2,6 +2,8 @@
 // trail, and every region ends with a boss. Presentation only.
 import { h, icon, clear, mascot, progressBar, platformBadge, lessonTypeIcon, lessonTypeLabel, prettify } from './components.js';
 import { toast } from './toast.js';
+import { isChapterUnlock, nextLesson } from '../unlock.js';
+import { mapEntrance } from './fx.js';
 
 const ROW = 112;       // vertical distance between stops (px)
 const PAD = 58;        // trail padding top/bottom (px)
@@ -34,9 +36,9 @@ function xFor(i, total, isBoss) {
  * `pc` = a PC-only lesson while the learner is online (Pyodide): it cannot run here, so it never blocks the
  * lessons after it. It stays uncompleted but can be opened (read) as long as nothing before it blocks.
  */
-function lessonState(lesson, currentIdxInFlat, flatIdx, progress, skippable, blockIdx) {
+function lessonState(lesson, frontIdx, flatIdx, progress, skippable, blockIdx) {
   if (progress[lesson.key] && progress[lesson.key].done) return 'done';
-  if (flatIdx === currentIdxInFlat) return 'current';
+  if (flatIdx === frontIdx) return 'current';
   if (skippable(lesson) && (blockIdx < 0 || flatIdx < blockIdx)) return 'pc';
   return 'locked';
 }
@@ -46,6 +48,8 @@ function lessonState(lesson, currentIdxInFlat, flatIdx, progress, skippable, blo
  * course: { id, title, tagline?, icon?, accent?, status?, chapters: [{ id, title, description, lessons: [{ key, slug, title, type, runtime, boss }] }] }
  * progress: { [lessonKey]: { done: true } }
  * mode 'pyodide': `runtime: pc` lessons are "PC only" nodes that never block the lessons after them.
+ * course.unlock === 'chapter' (Projects): every chapter unlocks on its own, so each one has its own open stop; the
+ * mascot and "Continue quest" follow the chapter the learner is working on (js/unlock.js).
  */
 export function renderQuestMap(el, { course, progress = {}, currentKey = null, mode = 'pyodide', onOpenLesson } = {}) {
   clear(el);
@@ -56,8 +60,13 @@ export function renderQuestMap(el, { course, progress = {}, currentKey = null, m
   // Online (Pyodide) a `runtime: pc` lesson cannot run, so it is skipped for unlocking purposes.
   const skippable = (l) => mode === 'pyodide' && l.runtime === 'pc';
   const doneCount = flat.filter(isDone).length;
+  const chapterMode = isChapterUnlock(course);
   const blockIdx = flat.findIndex((l) => !isDone(l) && !skippable(l)); // first lesson that really blocks the way
   let curIdx = currentKey ? flat.findIndex((l) => l.key === currentKey) : -1;
+  if (curIdx < 0 && chapterMode) {
+    const nx = nextLesson(course, isDone, (l) => !skippable(l));
+    curIdx = nx ? flat.findIndex((l) => l.key === nx.key) : -1;
+  }
   if (curIdx < 0) curIdx = blockIdx;
   const allDone = flat.every(isDone);
   const current = curIdx < 0 ? null : flat[curIdx];
@@ -73,7 +82,7 @@ export function renderQuestMap(el, { course, progress = {}, currentKey = null, m
         course.tagline ? h('p', { class: 'map-tagline' }, course.tagline) : null)),
     h('div', { class: 'map-progress' },
       progressBar({ value: doneCount, max: flat.length || 1, cls: 'bar-course', label: 'Course progress' }),
-      h('span', { class: 'map-count' }, `${doneCount} of ${flat.length} lessons`),
+      h('span', { class: 'map-count' }, `${doneCount} of ${flat.length} ${chapterMode ? 'milestones' : 'lessons'}`),
       current ? h('button', { class: 'btn btn-gold', type: 'button', onClick: () => onOpenLesson && onOpenLesson(current.key) },
         icon('play'), h('span', { class: 'btn-label' }, doneCount ? 'Continue quest' : 'Begin quest')) : h('span', { class: 'chip chip-done' }, allDone ? icon('trophy') : icon('monitor'),
         allDone ? (course.status === 'stub' || course.status === 'soon' ? 'Regions cleared' : 'Quest complete')
@@ -88,7 +97,15 @@ export function renderQuestMap(el, { course, progress = {}, currentKey = null, m
   chapters.forEach((ch, ci) => {
     const theme = REGIONS[ci % REGIONS.length];
     const n = ch.lessons.length;
-    const states = ch.lessons.map((l, i) => lessonState(l, curIdx, flatIdx + i, progress, skippable, blockIdx));
+    // Per-chapter unlocking: the chapter's own first undone lesson is its open stop and the only thing that can block it.
+    let chBlock = blockIdx;
+    let chFront = curIdx;
+    if (chapterMode) {
+      const rel = ch.lessons.findIndex((l) => !isDone(l) && !skippable(l));
+      chBlock = rel < 0 ? -1 : flatIdx + rel;
+      chFront = chBlock;
+    }
+    const states = ch.lessons.map((l, i) => lessonState(l, chFront, flatIdx + i, progress, skippable, chBlock));
     const chDone = states.filter((s) => s === 'done').length;
     const regionState = chDone === n ? 'cleared' : states.includes('current') || states.includes('pc') ? 'current' : 'locked';
 
@@ -102,11 +119,11 @@ export function renderQuestMap(el, { course, progress = {}, currentKey = null, m
     reach = Math.max(0, Math.min(n - 1, reach));
     const walked = pts.slice(0, reach + 1).map((p, i) => (i === 0 ? `M ${p.x} ${p.y}` : seg(pts[i - 1], p))).join(' ');
 
-    const trail = h('div', { class: `trail${states[0] === 'current' ? ' has-pip-top' : ''}`, style: { height: H + 'px' } });
+    const trail = h('div', { class: `trail${states[0] === 'current' && flatIdx === curIdx ? ' has-pip-top' : ''}`, style: { height: H + 'px' } });
     trail.insertAdjacentHTML('beforeend',
       `<svg class="trail-svg" viewBox="0 0 100 ${H}" preserveAspectRatio="none" aria-hidden="true">
         <path class="trail-base" d="${full}" vector-effect="non-scaling-stroke"/>
-        ${walked && n > 1 && states.some((s) => s !== 'locked') ? `<path class="trail-walked" d="${walked}" vector-effect="non-scaling-stroke"/>` : ''}
+        ${walked && n > 1 && states.some((s) => s !== 'locked') ? `<path class="trail-walked" data-ch="${ch.id}" data-reach="${reach}" d="${walked}" vector-effect="non-scaling-stroke"/>` : ''}
       </svg>`);
 
     ch.lessons.forEach((l, i) => {
@@ -126,19 +143,19 @@ export function renderQuestMap(el, { course, progress = {}, currentKey = null, m
           pcLocked ? h('span', { class: 'node-pc', title: 'Needs the PC server. Online you can skip it.' }, icon('monitor'), 'PC only') : null));
       const node = h('button', {
         class: `node is-${st === 'pc' ? 'pc-skip' : st}${boss ? ' is-boss' : ''} side-${side}${pcLocked ? ' is-pc' : ''}`, type: 'button',
-        style: { left: p.x + '%', top: p.y + 'px' },
+        style: { left: p.x + '%', top: p.y + 'px' }, 'data-key': l.key,
         'aria-label': `${l.title}. ${boss ? 'Boss. ' : ''}${pcLocked && st !== 'done' ? 'PC only. ' : ''}${st === 'done' ? 'Completed' : st === 'current' ? 'Up next' : st === 'pc' ? 'Skippable online' : 'Locked'}`,
         'aria-current': st === 'current' ? 'step' : null,
         onClick: () => {
           if (st === 'locked') {
-            const prev = flat[curIdx];
+            const prev = flat[chFront];
             toast(prev ? `Finish "${prev.title}" first.` : 'Finish the earlier lessons first.', { kind: 'info', icon: 'lock' });
             return;
           }
           if (onOpenLesson) onOpenLesson(l.key);
         },
       }, h('span', { class: 'node-disc' }, icon(ic)), label);
-      if (st === 'current') node.append(h('span', { class: 'node-pip', 'aria-hidden': 'true' }, mascot({ mood: 'idle', size: 62 })));
+      if (st === 'current' && flatIdx + i === curIdx) node.append(h('span', { class: 'node-pip', 'aria-hidden': 'true' }, mascot({ mood: 'idle', size: 62 })));
       trail.append(node);
     });
 
@@ -146,9 +163,13 @@ export function renderQuestMap(el, { course, progress = {}, currentKey = null, m
       h('header', { class: 'region-head' },
         h('svg', { class: 'region-scenery', viewBox: '0 0 400 60', preserveAspectRatio: 'xMaxYMax slice', 'aria-hidden': 'true', html: `<path d="${SCENERY[theme.scenery]}"/>` }),
         h('div', { class: 'region-text' },
-          h('p', { class: 'region-no' }, `Region ${ci + 1}`),
+          h('p', { class: 'region-no' }, chapterMode ? `Project ${ci + 1}` : `Region ${ci + 1}`),
           h('h2', { id: `reg-${ci}` }, ch.title),
-          ch.description ? h('p', { class: 'region-desc' }, ch.description) : null),
+          ch.description ? h('p', { class: 'region-desc' }, ch.description) : null,
+          chapterMode || ch.recommended ? h('p', { class: 'region-meta' },
+            chapterMode ? h('span', { class: 'region-tag' }, `${n} milestone${n === 1 ? '' : 's'}`) : null,
+            ch.recommended ? h('span', { class: 'region-tag region-rec', title: 'Recommended before you start' },
+              h('span', { 'aria-hidden': 'true' }, '\u{1F4CC}'), ch.recommended) : null) : null),
         h('div', { class: 'region-prog' },
           progressBar({ value: chDone, max: n, cls: 'bar-region', label: `${ch.title} progress` }),
           h('span', null, `${chDone} / ${n}`))),
@@ -165,6 +186,8 @@ export function renderQuestMap(el, { course, progress = {}, currentKey = null, m
       h('p', null, 'Every region cleared. The realm is yours.')));
   }
   el.append(map);
+
+  mapEntrance(el, course.id);   // newly unlocked stops pop, the walked trail draws in (js/ui/fx.js; skipped for reduced motion)
 
   // Bring the current stop into view.
   const cur = el.querySelector('.node.is-current');

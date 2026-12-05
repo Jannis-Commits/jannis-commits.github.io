@@ -112,6 +112,24 @@ class MutationTests(unittest.TestCase):
         self._set_status("full")
         self.assertIn("not found", self.all_errors(self.validate()))
 
+    def test_unlock_and_recommended_fields(self):
+        cj = os.path.join(self.root, "fixture", "course.json")
+
+        def patch(fn):
+            with open(cj, encoding="utf-8") as fh:
+                data = json.load(fh)
+            fn(data)
+            with open(cj, "w", encoding="utf-8") as fh:
+                json.dump(data, fh)
+
+        patch(lambda d: (d.update(unlock="chapter"), d["chapters"][0].update(recommended="After Python Basics")))
+        rep = self.validate()
+        self.assertFalse(rep.failed, self.all_errors(rep))
+        patch(lambda d: d.update(unlock="sideways"))
+        self.assertIn("unlock", self.all_errors(self.validate()))
+        patch(lambda d: (d.update(unlock="course"), d["chapters"][0].update(recommended="")))
+        self.assertIn("recommended", self.all_errors(self.validate()))
+
     def test_orphan_lesson_file(self):
         with open(os.path.join(self.chapter, "99-orphan.md"), "w") as fh:
             fh.write("---\ntitle: x\ntype: reading\n---\nhi")
