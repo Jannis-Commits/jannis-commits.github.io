@@ -139,8 +139,7 @@ if __name__ == "__main__":
     deposit(mira, 300, "salary", "2025-01-01")
     totals = spending_by_category(mira, "2025-01")
     print(totals)
-    for line in budget_report(totals, {"food": 200, "fun": 50, "rent": 800}):
-        print(line)
+    print(budget_report(totals, {"food": 200, "fun": 50, "rent": 800}))
 ```
 
 ```python solution
@@ -250,8 +249,7 @@ if __name__ == "__main__":
     deposit(mira, 300, "salary", "2025-01-01")
     totals = spending_by_category(mira, "2025-01")
     print(totals)
-    for line in budget_report(totals, {"food": 200, "fun": 50, "rent": 800}):
-        print(line)
+    print(budget_report(totals, {"food": 200, "fun": 50, "rent": 800}))
 ```
 
 ```python tests

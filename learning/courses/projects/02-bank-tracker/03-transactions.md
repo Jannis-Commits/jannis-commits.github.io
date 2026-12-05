@@ -83,8 +83,7 @@ if __name__ == "__main__":
     deposit(mira, 50, "salary", "2025-01-02")
     withdraw(mira, 30.5, "food", "2025-01-05")
     withdraw(mira, 12, "fun", "2025-01-09")
-    for line in statement(mira):
-        print(line)
+    print(statement(mira))
     print(describe_account(mira))
 ```
 
@@ -144,8 +143,7 @@ if __name__ == "__main__":
     deposit(mira, 50, "salary", "2025-01-02")
     withdraw(mira, 30.5, "food", "2025-01-05")
     withdraw(mira, 12, "fun", "2025-01-09")
-    for line in statement(mira):
-        print(line)
+    print(statement(mira))
     print(describe_account(mira))
 ```
 

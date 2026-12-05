@@ -158,9 +158,7 @@ if __name__ == "__main__":
     save_bank(bank, "ledger.json")
     again = load_bank("ledger.json")
     print(again == bank)
-    print(describe_account(again["Mira"]))
-    with open("ledger.json") as f:
-        print(f.read())
+    print(again)
 ```
 
 ```python solution
@@ -285,9 +283,7 @@ if __name__ == "__main__":
     save_bank(bank, "ledger.json")
     again = load_bank("ledger.json")
     print(again == bank)
-    print(describe_account(again["Mira"]))
-    with open("ledger.json") as f:
-        print(f.read())
+    print(again)
 ```
 
 ```python tests
