@@ -63,7 +63,8 @@
 /* ============================================================ PWA: "new version" toast */
 .toast-update { border-radius: 18px; padding: 8px 10px 8px 12px; cursor: default; flex-wrap: wrap; justify-content: center; border-color: rgba(246, 196, 83, 0.55); }
 .toast-update .toast-icon { background: var(--rune); color: var(--text-inverse); flex: none; }
-.toast-update .toast-msg { flex: 1 1 14ch; min-width: 0; }
+.toast-update { width: max-content; max-width: 92vw; }
+.toast-update .toast-msg { flex: 0 1 auto; min-width: 0; }
 .toast-update .toast-action { min-height: 40px; }
 
 @media (max-width: 899px) {

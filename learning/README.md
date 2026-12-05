@@ -14,11 +14,38 @@ PyQuest detects the mode on its own: if the page was opened from the PC server, 
 
 ## Online use
 
-Open <https://jannis-commits.github.io/learning/>. On the iPad you can tap **Share, Add to Home Screen** to get an app icon.
+Open <https://jannis-commits.github.io/learning/>. On the iPad you can tap **Share, Add to Home Screen** to get an app icon (see [Install as an app / offline](#install-as-an-app--offline)).
 
 Online mode runs almost everything (Python basics, NumPy, pandas, matplotlib, ...). Lessons marked **PC** can be read but need the PC server to run.
 
 The repo root contains an empty `.nojekyll` file. Keep it: without it GitHub Pages runs Jekyll, which turns the lesson `.md` files into HTML and every lesson shows "This path leads nowhere".
+
+## Install as an app / offline
+
+PyQuest is a PWA: it can be installed like an app and keeps working without internet, once it has been opened online.
+
+**iPad / iPhone (Safari)**: open <https://jannis-commits.github.io/learning/>, tap **Share**, then **Add to Home Screen**, then **Add**. It opens full screen with its own icon. (In Safari 17 and later, also choose "Open as Web App" if asked.)
+
+**Android / Chrome (and Edge, Chrome on a PC)**: open the site, then use the browser's **Install app** prompt (a button in the address bar, or the menu: **Install app** / **Add to Home screen**). The home-screen icon also offers shortcuts: Continue, Daily practice, Playground.
+
+**What works offline** (after the first visit with internet):
+- the app itself, the quest map and every lesson you have opened before (lessons are saved when you open them; the course list and course outlines are saved at once)
+- the Playground and all your snippets
+- running Python, including NumPy and matplotlib, **but only for packages you have already used once**: the first run that needs a package downloads it, and the browser keeps it. Offline and not downloaded yet, a run says: "Python needs internet once to download numpy. Connect and run again."
+- your progress (it is stored on the device)
+
+**What needs internet**: the first download of Python and of each package, lessons you have never opened, and the Oracle ("The Oracle needs internet"). A small **Offline** badge in the top bar shows when the device has no connection.
+
+**Updates**: when a new version has been published, a message "A new version of PyQuest is available — Reload" appears. Tap **Reload** to switch. Nothing changes under you before that.
+
+Good to know:
+- iOS keeps website data of an installed app separately from Safari: install it, then open lessons once inside the app so they are saved for offline use. iOS may clear the data of apps that are not used for a long time (Safari's seven-day rule does not apply to apps on the Home Screen, but storage can still be cleared when the device is nearly full). Your progress is only on the device, so use the **save code** in your Hero profile now and then.
+- The offline cache works on the online site and on `http://localhost:8765` (PC mode). The PC server's network address (`http://192.168.x.x:8765`, used from the iPad with `--lan`) is plain http, where browsers do not allow offline apps, so it simply runs online-only.
+- Developers: after changing any app file run `node tools/gen-sw-manifest.mjs` (it rewrites `js/sw-assets.js`, the list of files the service worker saves); `node tools/gen-sw-manifest.mjs --check` tells you if it is out of date. While editing on the PC server add `?sw=off` to the address to switch the service worker off (`?sw=on` switches it back on). Details: `docs/ARCHITECTURE.md`, "Service worker".
+
+## Playground
+
+**Play** in the top bar opens a free editor: write any Python, press **Run** (or Ctrl/Cmd+Enter), type program input into the "Program input" box, and ask the Oracle for ideas or error explanations. It keeps up to 20 named snippets on this device (new, rename, duplicate, delete; autosaved). **Share** copies a link that opens your code as a new snippet for whoever opens it. Snippets are not part of your progress save code.
 
 ## PC mode
 
