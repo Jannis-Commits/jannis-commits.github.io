@@ -80,7 +80,7 @@ function createTextareaEditor(parent, { doc = '', readOnly = false, onChange, fo
   return api;
 }
 
-async function makeEditor(parent, opts) {
+export async function makeEditor(parent, opts) {   // also used by the playground (js/ui/playground.js)
   const factory = await loadEditorFactory();
   if (factory) {
     try { return factory(parent, opts); } catch (e) { console.warn('[PyQuest] editor.js failed, using textarea fallback', e); clear(parent); }

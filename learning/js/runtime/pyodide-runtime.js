@@ -142,8 +142,11 @@ export function createPyodideRuntime({ base } = {}) {
       await ready;
     } catch (err) {
       discardWorker(); // dead worker: the next run starts a fresh one
-      finish(job, synthesized("RuntimeError",
-        `Could not load the Python runtime (${err.message}). Are you online?`, "", "", null));
+      // Offline and Python was never downloaded (the service worker has nothing cached): say so in plain words.
+      const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+      finish(job, offline
+        ? synthesized("Offline", "Python needs internet once to download its runtime. Connect and run again.", "", "", null)
+        : synthesized("RuntimeError", `Could not load the Python runtime (${err.message}). Are you online?`, "", "", null));
       return;
     }
     if (job.finished) return;

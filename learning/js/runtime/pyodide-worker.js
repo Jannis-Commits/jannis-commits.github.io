@@ -70,11 +70,18 @@ function friendlyPackageStatus(msg) {
   return null;
 }
 
+let lastLoading = "";   // names of the packages Pyodide was loading when something failed ("numpy, matplotlib")
+
 async function loadPackagesFor(sources) {
   const opts = {
-    messageCallback: (msg) => { const s = friendlyPackageStatus(msg); if (s) status(s); },
+    messageCallback: (msg) => {
+      const m = /^Loading (.+)$/.exec(msg);
+      if (m) lastLoading = m[1];
+      const s = friendlyPackageStatus(msg); if (s) status(s);
+    },
     errorCallback: () => {},
   };
+  lastLoading = "";
   for (const src of sources) {
     if (src) await pyodide.loadPackagesFromImports(src, opts);
   }
@@ -111,6 +118,7 @@ async function run(id, request) {
     const tests = request.tests || "";
     status("Checking imports…");
     await loadPackagesFor([code, tests]);
+    lastLoading = "";
     status("Running…");
     post({ type: "running", id });
     const { emit, flush } = makeEmitter(id);
@@ -124,13 +132,15 @@ async function run(id, request) {
     flush();
     post({ type: "result", id, result: JSON.parse(resultJson) });
   } catch (err) {
+    let error = { type: "RuntimeError", message: String((err && err.message) || err), line: null, traceback: "" };
+    // A package download failed while offline (and the service worker has no copy yet): friendly message.
+    if (lastLoading && (self.navigator && self.navigator.onLine === false || /fetch|network|load failed/i.test(error.message))) {
+      const names = lastLoading.replace(/\s*,\s*/g, ", ");
+      error = { type: "Offline", message: `Python needs internet once to download ${names}. Connect and run again.`, line: null, traceback: "" };
+    }
     post({
       type: "result", id,
-      result: {
-        ok: false, stdout: "", stderr: "",
-        error: { type: "RuntimeError", message: String((err && err.message) || err), line: null, traceback: "" },
-        tests: [], figures: [], duration_ms: 0,
-      },
+      result: { ok: false, stdout: "", stderr: "", error, tests: [], figures: [], duration_ms: 0 },
     });
   }
 }
