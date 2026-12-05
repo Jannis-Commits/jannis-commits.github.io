@@ -66,7 +66,7 @@
 .setting-volume .range-row { max-width: 240px; }
 
 /* ============================================================ correct-answer burst + XP fly-up (js/ui/fx.js) */
-.fx-burst { position: fixed; width: 0; height: 0; z-index: 170; pointer-events: none; }
+.fx-burst { position: fixed; width: 0; height: 0; z-index: 190; pointer-events: none; }
 .fx-burst-ring { position: absolute; left: 0; top: 0; width: 64px; height: 64px; border-radius: 50%; border: 3px solid var(--gold-hi); box-shadow: 0 0 24px rgba(246, 196, 83, 0.7), inset 0 0 18px rgba(246, 196, 83, 0.4); opacity: 0; will-change: transform, opacity; }
 .fx-spark { position: absolute; left: 0; top: 0; border-radius: 50%; opacity: 0; will-change: transform, opacity; box-shadow: 0 0 8px currentColor; }
 .fx-xp-fly { position: fixed; left: 0; top: 0; z-index: 210; pointer-events: none; font-family: var(--font-display); font-weight: 800; font-size: 1.6rem; color: var(--gold-hi); text-shadow: 0 2px 0 rgba(0, 0, 0, 0.6), 0 0 14px rgba(246, 196, 83, 0.8); opacity: 0; will-change: transform, opacity; white-space: nowrap; }

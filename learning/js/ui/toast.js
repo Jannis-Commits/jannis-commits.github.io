@@ -1,7 +1,7 @@
 // Toasts and celebration overlays (level-up, achievement unlocked).
 import { h, icon, mascot, button, levelEmblem } from './components.js';
 import { playSound } from '../sound.js';
-import { flyXp } from './fx.js';
+import { flyXp, prefersReducedMotion } from './fx.js';
 
 let host = null;
 function getHost() {
@@ -51,10 +51,12 @@ export function xpToast(amount) {
 const queue = [];
 let showing = false;
 
+let lastEnd = 0;   // when the last celebration closed
 function enqueue(build) {
   return new Promise((resolve) => {
-    queue.push({ build, resolve });
-    pump();
+    // The first celebration after a pass waits a moment so the answer burst and the XP fly-up can be seen first.
+    const lead = !showing && !prefersReducedMotion() && Date.now() - lastEnd > 1500 ? 750 : 0;
+    setTimeout(() => { queue.push({ build, resolve }); pump(); }, lead);
   });
 }
 
@@ -69,6 +71,7 @@ function pump() {
     setTimeout(() => {
       overlay.remove();
       showing = false;
+      lastEnd = Date.now();
       if (prevFocus && prevFocus.focus) { try { prevFocus.focus(); } catch (e) { /* ignore */ } }
       resolve();
       pump();

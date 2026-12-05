@@ -97,9 +97,7 @@ export function createOraclePanel({ getContext, onUse } = {}) {
     h('span', { class: 'o-emoji', 'aria-hidden': 'true' }, '\u{1F50D}'), h('span', { class: 'btn-label' }, 'Explain my error'));
   const quick = h('div', { class: 'o-quick-row' }, hintBtn, lessonType === 'code' || lessonType === 'output' ? errorBtn : null);
 
-  const empty = h('p', { class: 'o-empty' }, free
-    ? 'Ask for an idea, an explanation of an error, or how something in Python works. In the playground the Oracle can help directly, but it explains the idea instead of dumping big programs.'
-    : lessonType === 'quiz'
+  const empty = h('p', { class: 'o-empty' }, lessonType === 'quiz'
     ? 'Stuck on a question? Ask for a hint, or ask what a concept means. The Oracle will not give the answer away.'
     : 'Ask for a hint, or tell the Oracle what puzzles you. It nudges you along and never writes the solution for you.');
   const threadEl = h('div', { class: 'o-thread', role: 'log', 'aria-live': 'polite', 'aria-label': 'Conversation with the Oracle', tabindex: '-1' });
