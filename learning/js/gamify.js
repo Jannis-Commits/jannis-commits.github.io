@@ -147,7 +147,13 @@ export function finishPracticeSession(state, now = new Date()) {
   p.day = today;
   p.totalSessions = (p.totalSessions || 0) + 1;
   updateStreak(state, now);
-  const newAchievements = unlockAchievements(state, { state, lesson: {}, entry: {}, now, practice: true }, now);
+  // Only this one: the other tests (e.g. "First Steps") belong to lesson completions and must not fire here.
+  const newAchievements = [];
+  const a = ACHIEVEMENTS.find((x) => x.id === 'sharpened-blade');
+  if (a && !state.achievements[a.id]) {
+    state.achievements[a.id] = now.toISOString();
+    newAchievements.push({ id: a.id, title: a.title, description: a.description, icon: a.icon, unlockedAt: state.achievements[a.id] });
+  }
   return { newAchievements, streak: effectiveStreak(state, now), ...practiceStatus(state, now) };
 }
 

@@ -396,12 +396,6 @@ code, kbd, pre, samp { font-family: var(--font-mono); }
 .solution-body { display: grid; gap: 10px; }
 .solution-code { margin: 0; padding: 14px 16px; border-radius: 12px; background: var(--code-bg); border: 1px dashed var(--gold-lo); overflow-x: auto; font-size: 0.85rem; line-height: 1.55; color: var(--code-fg); }
 
-.oracle { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; align-items: center; padding: 14px 16px; border-radius: 16px; border: 1px dashed rgba(161, 131, 255, 0.45); background: rgba(161, 131, 255, 0.06); }
-.oracle-text { display: grid; gap: 2px; color: var(--text-2); font-size: var(--fs-sm); }
-.oracle-text strong { color: var(--text); font-size: var(--fs-base); }
-.btn-oracle { grid-column: 1 / -1; justify-self: start; margin-top: 8px; --edge: #1a1540; background: linear-gradient(135deg, #4a3d9c, #2d2663); color: var(--rune-hi); opacity: 1; }
-.btn-oracle:disabled { opacity: 0.8; cursor: not-allowed; }
-.soon-tag { margin-left: 4px; padding: 3px 8px; border-radius: 99px; font-size: 0.8rem; line-height: 1.2; background: rgba(246, 196, 83, 0.18); color: var(--gold-hi); }
 
 .datafiles { display: grid; gap: 8px; margin-top: 14px; }
 .datafile { border: 1px solid var(--line-hi); border-radius: 12px; background: var(--ink-850); overflow: hidden; }
