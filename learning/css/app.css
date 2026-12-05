@@ -69,7 +69,7 @@ code, kbd, pre, samp { font-family: var(--font-mono); }
 .hud-title { font-family: var(--font-display); font-weight: 700; font-size: 1.15rem; line-height: 1; color: var(--text); }
 .hud-xp { display: grid; gap: 2px; }
 .hud-xp-compact { display: none; font-size: 0.8rem; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.hud-xp-num { font-size: 0.75rem; color: var(--text-3); font-variant-numeric: tabular-nums; line-height: 1; }
+.hud-xp-num { font-size: 0.75rem; color: var(--text-2); font-variant-numeric: tabular-nums; line-height: 1; }
 .hud-streak { display: flex; align-items: center; gap: 4px; text-decoration: none; min-height: var(--tap); padding: 0 8px; border-radius: 12px; }
 .hud-streak-num { font-family: var(--font-display); font-weight: 800; font-size: 1.5rem; color: var(--text-3); }
 .hud-streak.is-lit .hud-streak-num { color: var(--ember-hi); text-shadow: 0 0 14px rgba(255, 122, 69, 0.5); }
