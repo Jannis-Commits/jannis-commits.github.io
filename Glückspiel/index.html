@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Türchen 10 🎡</title>
+
+<style>
+  :root {
+    color-scheme: light;
+    --papier: #ffffff;
+    --tinte: #121213;
+    --leise: #6b6e70;
+    --linie: #d3d6da;
+    --rot: #b5383c;
+    --rot-dunkel: #9a2c30;
+    --tanne: #3f7a56;
+    --gold: #c9b458;
+    --schrift: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    max-width: 100%;
+    overflow-x: hidden;
+    background: var(--papier);
+    color: var(--tinte);
+    font-family: var(--schrift);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+             max(28px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  main {
+    width: 100%;
+    max-width: 420px;
+    margin: 0 auto;
+    min-height: calc(100dvh - 48px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    text-align: center;
+  }
+
+  h1 {
+    font-size: 21px;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: 0.005em;
+  }
+
+  h1::after {
+    content: "";
+    display: block;
+    width: 28px;
+    height: 3px;
+    margin: 12px auto 0;
+    border-radius: 2px;
+    background: var(--rot);
+  }
+
+  /* ---------- Rad ---------- */
+
+  .rad-box {
+    width: min(100%, 340px, 44dvh);
+    min-width: 250px;
+    cursor: pointer;
+  }
+
+  .rad-box svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    overflow: visible;
+    filter: drop-shadow(0 6px 14px rgba(18, 18, 19, 0.14));
+  }
+
+  .rad-box text {
+    font-family: var(--schrift);
+    font-size: 12.5px;
+    font-weight: 600;
+    fill: #fff;
+    pointer-events: none;
+  }
+
+  /* ---------- Versuche ---------- */
+
+  .versuche {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--leise);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .punkte { display: flex; gap: 7px; }
+
+  .punkt {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--rot);
+    transition: background 0.3s, transform 0.3s;
+  }
+
+  .punkt.leer {
+    background: var(--linie);
+    transform: scale(0.8);
+  }
+
+  /* ---------- Knopf ---------- */
+
+  .knopf {
+    width: min(100%, 320px);
+    height: 60px;
+    border: 0;
+    border-radius: 30px;
+    background: var(--rot);
+    color: #fff;
+    font: inherit;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    box-shadow: 0 4px 0 var(--rot-dunkel);
+    transition: transform 0.08s, box-shadow 0.08s, opacity 0.2s;
+  }
+
+  .knopf:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 var(--rot-dunkel);
+  }
+
+  .knopf:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
+  .knopf:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+
+  /* ---------- Meldung ---------- */
+
+  .meldung {
+    min-height: 52px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.35;
+    opacity: 0;
+    transform: translateY(6px);
+    transition: opacity 0.4s, transform 0.4s;
+  }
+
+  .meldung.da { opacity: 1; transform: none; }
+
+  /* ---------- Gewinnkarte ---------- */
+
+  .karte {
+    width: 100%;
+    padding: 26px 20px 24px;
+    border: 1px solid var(--linie);
+    border-radius: 14px;
+    background: var(--papier);
+    box-shadow: inset 0 4px 0 var(--rot), 0 6px 18px rgba(18, 18, 19, 0.07);
+    animation: erscheinen 0.6s ease-out both;
+  }
+
+  .karte .klein-oben {
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--leise);
+  }
+
+  .karte .gewinn {
+    margin: 10px 0 12px;
+    font-size: 26px;
+    font-weight: 800;
+    line-height: 1.2;
+    color: var(--rot);
+  }
+
+  .karte .klein-unten {
+    font-size: 14px;
+    color: var(--leise);
+  }
+
+  @keyframes erscheinen {
+    from { opacity: 0; transform: translateY(14px) scale(0.97); }
+    to   { opacity: 1; transform: none; }
+  }
+
+  [hidden] { display: none !important; }
+
+  /* ---------- Konfetti ---------- */
+
+  #konfetti {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  @media (max-height: 640px) {
+    main { gap: 12px; }
+    h1 { font-size: 19px; }
+  }
+</style>
+</head>
+<body>
+
+<main>
+  <h1>Dreh am Rad! Du hast 3 Versuche.</h1>
+
+  <div class="rad-box" id="radBox">
+    <svg id="rad" viewBox="-162 -176 324 338" role="img" aria-label="Glücksrad mit acht Feldern"></svg>
+  </div>
+
+  <div class="versuche" aria-live="polite">
+    <div class="punkte" id="punkte" aria-hidden="true"></div>
+    <span id="versucheText">Versuche: 3/3</span>
+  </div>
+
+  <button type="button" class="knopf" id="drehen">Drehen</button>
+
+  <p class="meldung" id="meldung" role="status" aria-live="polite"></p>
+
+  <section class="karte" id="karte" hidden>
+    <p class="klein-oben">Dein Gewinn:</p>
+    <p class="gewinn">2× Gutschein: 15 Minuten Massage</p>
+    <p class="klein-unten">Einlösbar bei Jannis – jederzeit</p>
+  </section>
+</main>
+
+<canvas id="konfetti" aria-hidden="true"></canvas>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---------- Einstellungen ---------- */
+
+  var FELDER = [
+    { name: "15 Min Massage",         zeilen: ["15 Min", "Massage"] },
+    { name: "Spülmaschine ausräumen", zeilen: ["Spülmaschine", "ausräumen"] },
+    { name: "1 Red Bull",             zeilen: ["1 Red Bull"] },
+    { name: "Niete",                  zeilen: ["Niete"] },
+    { name: "Frühstück",              zeilen: ["Frühstück"] },
+    { name: "1 Std Ruhe",             zeilen: ["1 Std", "Ruhe"] },
+    { name: "Niete",                  zeilen: ["Niete"] },
+    { name: "Joker",                  zeilen: ["Joker"] }
+  ];
+
+  // Manipuliert: welches Feld bei Dreh 1, 2, 3 getroffen wird (Index in FELDER)
+  var ZIELE = [3, 0, 0];
+
+  var MELDUNGEN = [
+    "Oh nein, eine Niete 😅 Noch 2 Versuche!",
+    "Gewonnen: 15 Min Massage! 🎉 Noch 1 Versuch!",
+    "Nochmal 15 Min Massage! 🎉🎉"
+  ];
+
+  var MAX = 3;
+  var DAUER = 5000;      // ms pro Drehung
+  var UMDREHUNGEN = 5;   // volle Umdrehungen zusätzlich
+  var SCHLUESSEL = "tuerchen10-gluecksrad";
+  var WINKEL = 360 / FELDER.length;
+  var FARBEN = ["#b5383c", "#3f7a56"];
+  var NS = "http://www.w3.org/2000/svg";
+
+  /* ---------- Speicher (alles in try/catch) ---------- */
+
+  function laden() {
+    try {
+      var roh = window.localStorage.getItem(SCHLUESSEL);
+      if (!roh) return null;
+      var d = JSON.parse(roh);
+      if (!d || typeof d !== "object") return null;
+      var benutzt = Math.floor(Number(d.benutzt));
+      if (!(benutzt >= 0 && benutzt <= MAX)) return null;
+      var winkel = Number(d.winkel);
+      if (!isFinite(winkel)) winkel = 0;
+      return { benutzt: benutzt, winkel: winkel, ergebnisse: Array.isArray(d.ergebnisse) ? d.ergebnisse : [] };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function speichern() {
+    try {
+      window.localStorage.setItem(SCHLUESSEL, JSON.stringify({
+        benutzt: zustand.benutzt,
+        ergebnisse: zustand.ergebnisse,
+        winkel: zustand.winkel
+      }));
+    } catch (e) { /* ohne Speichern weiter */ }
+  }
+
+  /* ---------- Zustand ---------- */
+
+  var zustand = { benutzt: 0, winkel: 0, ergebnisse: [] };
+  var dreht = false;
+
+  var gespeichert = laden();
+  if (gespeichert) zustand = gespeichert;
+
+  /* ---------- Rad zeichnen ---------- */
+
+  var svg = document.getElementById("rad");
+  var R = 150;
+
+  function el(name, attrs, eltern) {
+    var e = document.createElementNS(NS, name);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (eltern) eltern.appendChild(e);
+    return e;
+  }
+
+  function punkt(grad, r) {
+    var a = grad * Math.PI / 180;
+    return (r * Math.sin(a)).toFixed(3) + " " + (-r * Math.cos(a)).toFixed(3);
+  }
+
+  var raeder = el("g", { id: "scheibe" }, svg);
+
+  FELDER.forEach(function (feld, i) {
+    var mitte = i * WINKEL;
+    el("path", {
+      d: "M0 0 L" + punkt(mitte - WINKEL / 2, R) +
+         " A" + R + " " + R + " 0 0 1 " + punkt(mitte + WINKEL / 2, R) + " Z",
+      fill: FARBEN[i % 2],
+      stroke: "#fff",
+      "stroke-width": 2,
+      "stroke-linejoin": "round"
+    }, raeder);
+
+    var g = el("g", { transform: "rotate(" + (mitte - 90) + ")" }, raeder);
+    var n = feld.zeilen.length;
+    feld.zeilen.forEach(function (zeile, j) {
+      var t = el("text", {
+        x: R - 14,
+        y: (j - (n - 1) / 2) * 15,
+        dy: ".35em",
+        "text-anchor": "end"
+      }, g);
+      t.textContent = zeile;
+    });
+  });
+
+  // Rand und Nabe
+  el("circle", { r: R + 1, fill: "none", stroke: "#fff", "stroke-width": 4 }, raeder);
+  el("circle", { r: R + 4, fill: "none", stroke: "#c9b458", "stroke-width": 3 }, raeder);
+  for (var l = 0; l < FELDER.length * 2; l++) {
+    var p = punkt(l * WINKEL / 2 + WINKEL / 4, R - 5).split(" ");
+    el("circle", { cx: p[0], cy: p[1], r: 1.8, fill: "#fff", opacity: 0.85 }, raeder);
+  }
+  el("circle", { r: 24, fill: "#fff", stroke: "#c9b458", "stroke-width": 3 }, raeder);
+  el("circle", { r: 7, fill: "#b5383c" }, raeder);
+
+  // Fester Zeiger oben
+  el("path", {
+    d: "M-13 -170 L13 -170 L0 -139 Z",
+    fill: "#121213",
+    stroke: "#fff",
+    "stroke-width": 2.5,
+    "stroke-linejoin": "round"
+  }, svg);
+
+  function setzeWinkel(w) {
+    raeder.setAttribute("transform", "rotate(" + w.toFixed(3) + ")");
+  }
+
+  /* ---------- Oberfläche ---------- */
+
+  var knopf = document.getElementById("drehen");
+  var meldung = document.getElementById("meldung");
+  var karte = document.getElementById("karte");
+  var punkteBox = document.getElementById("punkte");
+  var versucheText = document.getElementById("versucheText");
+  var radBox = document.getElementById("radBox");
+
+  for (var d = 0; d < MAX; d++) {
+    var pt = document.createElement("span");
+    pt.className = "punkt";
+    punkteBox.appendChild(pt);
+  }
+
+  function zeigeVersuche() {
+    var uebrig = MAX - zustand.benutzt;
+    var pts = punkteBox.children;
+    for (var i = 0; i < pts.length; i++) {
+      pts[i].classList.toggle("leer", i >= uebrig);
+    }
+    versucheText.textContent = "Versuche: " + uebrig + "/" + MAX;
+  }
+
+  function zeigeMeldung(text) {
+    meldung.classList.remove("da");
+    if (!text) { meldung.textContent = ""; return; }
+    meldung.textContent = text;
+    void meldung.offsetWidth;
+    meldung.classList.add("da");
+  }
+
+  function zeigeEnde() {
+    knopf.hidden = true;
+    karte.hidden = false;
+  }
+
+  /* ---------- Drehen ---------- */
+
+  function zufall(a, b) { return a + Math.random() * (b - a); }
+
+  function ease(t) { return 1 - Math.pow(1 - t, 3); }
+
+  function drehen() {
+    if (dreht || zustand.benutzt >= MAX) return;
+    dreht = true;
+    knopf.disabled = true;
+    zeigeMeldung("");
+
+    var versuch = zustand.benutzt;            // 0, 1, 2
+    var ziel = ZIELE[versuch];
+
+    // Nicht genau mittig im Feld: Versatz von mindestens 4° bis höchstens 15° (Feld ist ±22,5° breit)
+    var versatz = zufall(4, 15) * (Math.random() < 0.5 ? -1 : 1);
+    var zielMod = ((-(ziel * WINKEL + versatz)) % 360 + 360) % 360;
+    var startMod = ((zustand.winkel % 360) + 360) % 360;
+    var delta = ((zielMod - startMod) % 360 + 360) % 360;
+    var start = zustand.winkel;
+    var gesamt = UMDREHUNGEN * 360 + delta;
+    var ende = start + gesamt;
+
+    // Ergebnis sofort sichern, damit ein Neuladen mitten in der Drehung nichts verändert
+    zustand.benutzt = versuch + 1;
+    zustand.ergebnisse.push(FELDER[ziel].name);
+    zustand.winkel = zielMod;
+    speichern();
+    zeigeVersuche();
+
+    var t0 = null;
+    function schritt(jetzt) {
+      if (t0 === null) t0 = jetzt;
+      var t = Math.min((jetzt - t0) / DAUER, 1);
+      setzeWinkel(start + gesamt * ease(t));
+      if (t < 1) {
+        requestAnimationFrame(schritt);
+      } else {
+        setzeWinkel(zielMod);
+        fertig(versuch);
+      }
+    }
+    requestAnimationFrame(schritt);
+  }
+
+  function fertig(versuch) {
+    dreht = false;
+    try { if (navigator.vibrate) navigator.vibrate(versuch === 0 ? 60 : [60, 60, 120]); } catch (e) {}
+
+    zeigeMeldung(MELDUNGEN[versuch]);
+    if (versuch === 1) konfetti(60);
+    if (versuch === 2) konfetti(150);
+
+    if (zustand.benutzt >= MAX) {
+      setTimeout(zeigeEnde, 700);
+    } else {
+      knopf.disabled = false;
+    }
+  }
+
+  knopf.addEventListener("click", drehen);
+  radBox.addEventListener("click", drehen);
+
+  /* ---------- Konfetti ---------- */
+
+  var cv = document.getElementById("konfetti");
+  var cx = cv.getContext("2d");
+  var teile = [];
+  var laeuft = false;
+  var dpr = 1, bw = 0, bh = 0;
+  var KONF_FARBEN = ["#b5383c", "#3f7a56", "#c9b458", "#e8c9c9", "#ffffff"];
+
+  function groesse() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    bw = window.innerWidth;
+    bh = window.innerHeight;
+    cv.width = Math.round(bw * dpr);
+    cv.height = Math.round(bh * dpr);
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  groesse();
+  window.addEventListener("resize", groesse);
+
+  function konfetti(anzahl) {
+    var r = radBox.getBoundingClientRect();
+    var ox = r.left + r.width / 2;
+    var oy = r.top + r.height * 0.45;
+    for (var i = 0; i < anzahl; i++) {
+      var w = zufall(-Math.PI * 0.95, -Math.PI * 0.05);   // nach oben streuen
+      var v = zufall(5, 13);
+      teile.push({
+        x: ox + zufall(-30, 30), y: oy,
+        vx: Math.cos(w) * v, vy: Math.sin(w) * v,
+        b: zufall(5, 9), h: zufall(3, 6),
+        rot: zufall(0, 6.28), dr: zufall(-0.3, 0.3),
+        farbe: KONF_FARBEN[(Math.random() * KONF_FARBEN.length) | 0],
+        leben: zufall(90, 150), alter: 0
+      });
+    }
+    if (!laeuft) { laeuft = true; requestAnimationFrame(animiere); }
+  }
+
+  function animiere() {
+    cx.clearRect(0, 0, bw, bh);
+    for (var i = teile.length - 1; i >= 0; i--) {
+      var p = teile[i];
+      p.vy += 0.28;
+      p.vx *= 0.985;
+      p.vy *= 0.985;
+      p.x += p.vx;
+      p.y += p.vy;
+      p.rot += p.dr;
+      p.alter++;
+      if (p.alter > p.leben || p.y > bh + 20) { teile.splice(i, 1); continue; }
+      cx.globalAlpha = Math.min(1, (p.leben - p.alter) / 30);
+      cx.fillStyle = p.farbe;
+      cx.save();
+      cx.translate(p.x, p.y);
+      cx.rotate(p.rot);
+      cx.fillRect(-p.b / 2, -p.h / 2, p.b, p.h);
+      cx.restore();
+    }
+    cx.globalAlpha = 1;
+    if (teile.length) {
+      requestAnimationFrame(animiere);
+    } else {
+      cx.clearRect(0, 0, bw, bh);
+      laeuft = false;
+    }
+  }
+
+  /* ---------- Start: Fortschritt wiederherstellen ---------- */
+
+  setzeWinkel(zustand.winkel);
+  zeigeVersuche();
+
+  if (zustand.benutzt > 0) {
+    zeigeMeldung(MELDUNGEN[zustand.benutzt - 1]);
+  }
+  if (zustand.benutzt >= MAX) {
+    zeigeEnde();
+  }
+})();
+</script>
+</body>
+</html>
