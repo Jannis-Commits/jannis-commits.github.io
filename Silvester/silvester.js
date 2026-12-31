@@ -6,8 +6,6 @@ import fontDaten from './vendor/font.js';
 // Mitternacht in der Zeitzone des Geräts (Monat 0 = Januar)
 const ZIEL = new Date(2027, 0, 1, 0, 0, 0, 0).getTime();
 
-const testKnopf = document.getElementById('test');
-const vollbildKnopf = document.getElementById('vollbild');
 const zeitText = document.getElementById('zeit');
 const ruhig = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -573,16 +571,9 @@ function feuerwerkSchritt(dt) {
     for (const a of Object.values(funkenGeo.attributes)) a.needsUpdate = true;
 }
 
-function raeumeAuf() {
-    raketen = [];
-    geplant = [];
-    for (const f of funken) f.leben = 0;
-    helligkeit.fill(0);
-}
-
 /* ---------- Ablauf der Show und Kamera ---------- */
 
-// modus: 'countdown' → 'test' oder 'show' → 'feier' (nach Mitternacht)
+// modus: 'countdown' → 'show' (Mitternacht) → 'feier' (Feuerwerk läuft weiter)
 let modus = 'countdown';
 let showZeit = 0;
 let bisZurNaechsten = 0;
@@ -595,9 +586,8 @@ const OBEN_AB = 16;      // ab dieser Sekunde sinkt die Kamera wieder
 const UNTEN_AB = 21.5;   // hier ist sie zurück beim Text
 const ENDE = 28;
 
-function starteShow(neuerModus) {
-    raeumeAuf();
-    modus = neuerModus;
+function starteShow() {
+    modus = 'show';
     showZeit = 0;
     bisZurNaechsten = 3.2;
     // Die erste Rakete steigt genau hinter dem Text auf, ihr folgt die Kamera
@@ -605,7 +595,6 @@ function starteShow(neuerModus) {
     for (const [x, warte] of [[-38, 0.25], [38, 0.4], [-72, 0.8], [72, 0.95]]) {
         geplant.push({ in: warte, daten: { x, z: -110, hoehe: zufall(160, 205), dauer: zufall(3.4, 4) } });
     }
-    aktualisiereKnopf();
 }
 
 function zufallsRakete() {
@@ -622,17 +611,13 @@ function zufallsRakete() {
 function showSchritt(dt) {
     showZeit += dt;
     bisZurNaechsten -= dt;
-    if (bisZurNaechsten <= 0 && (modus === 'feier' || showZeit < ENDE - 3)) {
+    if (bisZurNaechsten <= 0) {
         zufallsRakete();
         const finale = showZeit > 11 && showZeit < 15;
         if (finale) { zufallsRakete(); zufallsRakete(); }
         bisZurNaechsten = modus === 'feier' && showZeit > ENDE ? zufall(0.5, 1.3) : zufall(0.3, 0.6);
     }
-    if (showZeit >= ENDE && modus !== 'feier') {
-        if (modus === 'show') modus = 'feier';
-        else if (raketen.length === 0) modus = 'countdown';
-        aktualisiereKnopf();
-    }
+    if (showZeit >= ENDE) modus = 'feier';
 }
 
 function kameraSchritt(dt) {
@@ -658,39 +643,7 @@ function kameraSchritt(dt) {
     kameraStand.blickY += (blickY - kameraStand.blickY) * traege;
 }
 
-/* ---------- Bedienung ---------- */
-
-function aktualisiereKnopf() {
-    const rest = ZIEL - Date.now();
-    testKnopf.textContent =
-        modus === 'test' ? 'Test beenden' :
-        gefeiert ? 'Nochmal mitfliegen' : 'Raketen testen';
-    // In den letzten Sekunden und während der echten Show gibt es nichts zu testen
-    testKnopf.hidden = modus === 'show' || (!gefeiert && rest <= 15000);
-}
-
-testKnopf.addEventListener('click', () => {
-    if (modus === 'test') {
-        raeumeAuf();
-        leitRakete = null;
-        modus = gefeiert ? 'feier' : 'countdown';
-        showZeit = ENDE;
-        aktualisiereKnopf();
-    } else {
-        starteShow(gefeiert ? 'show' : 'test');
-    }
-});
-
-if (!document.documentElement.requestFullscreen) vollbildKnopf.hidden = true;
-vollbildKnopf.addEventListener('click', () => {
-    const aktion = document.fullscreenElement
-        ? document.exitFullscreen()
-        : document.documentElement.requestFullscreen();
-    aktion?.catch(() => { vollbildKnopf.hidden = true; });
-});
-document.addEventListener('fullscreenchange', () => {
-    vollbildKnopf.textContent = document.fullscreenElement ? 'Vollbild beenden' : 'Vollbild';
-});
+/* ---------- Bedienung und Fenster ---------- */
 
 // Maus oder Finger verschiebt den Blick leicht, so sieht man die Tiefe
 const zeiger = { x: 0, y: 0, weichX: 0, weichY: 0 };
@@ -711,7 +664,6 @@ passeGroesseAn();
 
 function ohneDreiD() {
     document.body.classList.add('ohne-3d');
-    testKnopf.hidden = true;
     const zeige = () => {
         const s = Math.max(0, Math.ceil((ZIEL - Date.now()) / 1000));
         zeitText.textContent = s
@@ -737,11 +689,8 @@ function schleife(jetzt) {
     if (!gefeiert && rest === 0) {
         gefeiert = true;
         // Wer erst viel später zum Tab zurückkommt, landet direkt bei der Feier
-        if (Date.now() - ZIEL < 30000) starteShow('show');
-        else { modus = 'feier'; aktualisiereKnopf(); }
-    } else if (!gefeiert && rest <= 15000 && !testKnopf.hidden) {
-        if (modus === 'test') { raeumeAuf(); modus = 'countdown'; }
-        aktualisiereKnopf();
+        if (Date.now() - ZIEL < 30000) starteShow();
+        else modus = 'feier';
     }
 
     if (modus !== 'countdown') showSchritt(dt);
@@ -751,7 +700,7 @@ function schleife(jetzt) {
     const b = gemeinsam.uBlitz.value;
     b.multiplyScalar(Math.exp(-dt * 3.2));
 
-    setzeText(rest, gefeiert || modus === 'test');
+    setzeText(rest, gefeiert);
 
     zeiger.weichX += (zeiger.x - zeiger.weichX) * (1 - Math.exp(-dt * 3));
     zeiger.weichY += (zeiger.y - zeiger.weichY) * (1 - Math.exp(-dt * 3));
@@ -768,9 +717,5 @@ function schleife(jetzt) {
     renderer.render(szene, kamera);
 }
 
-aktualisiereKnopf();
-if (gefeiert) {
-    showZeit = ENDE;
-    leitRakete = null;
-}
+if (gefeiert) showZeit = ENDE;
 renderer.setAnimationLoop(schleife);
