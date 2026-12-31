@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Silvester Countdown 2027</title>
+<meta name="claude:search" content="Silvester-Countdown bis 2027 mit 3D-Zahlen über einer Stadt bei Nacht. Bei null steigen Raketen auf und die Kamera fliegt mit, während der Text unten bleibt. Mit dem Knopf „Raketen testen“ lässt sich das Feuerwerk vorab ansehen.">
+<style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { height: 100%; overflow: hidden; background: #070b1f; }
+    body { font-family: Optima, Candara, "Segoe UI", system-ui, sans-serif; color: #fff1d0; }
+    canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; }
+
+    .leiste {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+        display: flex;
+        justify-content: center;
+        gap: 10px;
+    }
+    button {
+        font: inherit;
+        font-size: 16px;
+        color: #fff1d0;
+        background: rgba(7, 11, 31, 0.78);
+        border: 1px solid #c98a2e;
+        border-radius: 999px;
+        padding: 11px 22px;
+        cursor: pointer;
+    }
+    button:hover { background: #2a2350; }
+    button:focus-visible { outline: 3px solid #fff1d0; outline-offset: 3px; }
+    button[hidden] { display: none; }
+
+    /* Zeit als Text für Screenreader und als Ersatz ohne WebGL */
+    #zeit { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    body.ohne-3d #zeit {
+        inset: 0;
+        width: auto;
+        height: auto;
+        clip-path: none;
+        display: grid;
+        place-items: center;
+        font-size: 9vw;
+        text-align: center;
+    }
+</style>
+</head>
+<body>
+
+<div id="zeit" role="timer"></div>
+
+<div class="leiste">
+    <button id="test" type="button">Raketen testen</button>
+    <button id="vollbild" type="button">Vollbild</button>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+<script type="module" src="./silvester.js"></script>
+</body>
+</html>
