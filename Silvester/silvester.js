@@ -645,6 +645,17 @@ function kameraSchritt(dt) {
 
 /* ---------- Bedienung und Fenster ---------- */
 
+// Der Vollbild-Knopf verschwindet beim Drücken und kommt nach dem Verlassen wieder
+const vollbildKnopf = document.getElementById('vollbild');
+vollbildKnopf.hidden = !document.fullscreenEnabled;   // z. B. das iPhone kann kein Vollbild
+vollbildKnopf.addEventListener('click', () => {
+    vollbildKnopf.hidden = true;
+    document.documentElement.requestFullscreen().catch(() => { vollbildKnopf.hidden = false; });
+});
+document.addEventListener('fullscreenchange', () => {
+    vollbildKnopf.hidden = !!document.fullscreenElement;
+});
+
 // Maus oder Finger verschiebt den Blick leicht, so sieht man die Tiefe
 const zeiger = { x: 0, y: 0, weichX: 0, weichY: 0 };
 addEventListener('pointermove', (e) => {

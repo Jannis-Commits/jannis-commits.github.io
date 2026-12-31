@@ -11,6 +11,24 @@
     body { font-family: Optima, Candara, "Segoe UI", system-ui, sans-serif; color: #fff1d0; }
     canvas { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; }
 
+    #vollbild {
+        position: fixed;
+        left: 50%;
+        bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+        transform: translateX(-50%);
+        font: inherit;
+        font-size: 16px;
+        color: #fff1d0;
+        background: rgba(7, 11, 31, 0.78);
+        border: 1px solid #c98a2e;
+        border-radius: 999px;
+        padding: 11px 22px;
+        cursor: pointer;
+    }
+    #vollbild:hover { background: #2a2350; }
+    #vollbild:focus-visible { outline: 3px solid #fff1d0; outline-offset: 3px; }
+    #vollbild[hidden] { display: none; }
+
     /* Zeit als Text für Screenreader und als Ersatz ohne WebGL */
     #zeit { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     body.ohne-3d #zeit {
@@ -28,6 +46,8 @@
 <body>
 
 <div id="zeit" role="timer"></div>
+
+<button id="vollbild" type="button">Vollbild</button>
 
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.min.js" } }
